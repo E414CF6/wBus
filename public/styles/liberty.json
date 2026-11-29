@@ -4318,7 +4318,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "park",
-      "minzoom": 11,
+      "minzoom": 10.5,
       "filter": [
         "all",
         [
@@ -4534,7 +4534,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "housenumber",
-      "minzoom": 17.5,
+      "minzoom": 16.8,
       "layout": {
         "text-field": [
           "to-string",
@@ -4560,7 +4560,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "poi",
-      "minzoom": 15.8,
+      "minzoom": 15.0,
       "filter": [
         "all",
         [
@@ -4641,6 +4641,7 @@
               ],
               [
                 "college",
+                "school",
                 "hospital",
                 "town_hall",
                 "stadium",
@@ -4648,7 +4649,8 @@
                 "museum",
                 "theme_park",
                 "fire_station",
-                "police"
+                "police",
+                "post"
               ],
               true,
               false
@@ -4661,6 +4663,7 @@
               ],
               [
                 "university",
+                "school",
                 "hospital",
                 "townhall",
                 "courthouse",
@@ -4668,6 +4671,7 @@
                 "research",
                 "educational_institution",
                 "department_store",
+                "mall",
                 "dormitory"
               ],
               true,
@@ -4831,7 +4835,7 @@
         ],
         "icon-size": 0.85,
         "icon-optional": true,
-        "icon-padding": 2,
+        "icon-padding": 1.5,
         "text-anchor": "top",
         "text-offset": [
           0,
@@ -4868,12 +4872,12 @@
           [
             "zoom"
           ],
-          15.8,
+          15.0,
           10.5,
           18,
           11.5
         ],
-        "text-padding": 2,
+        "text-padding": 1.5,
         "symbol-sort-key": [
           "coalesce",
           [
@@ -4914,6 +4918,34 @@
             "post"
           ],
           "#1e3a5f",
+          [
+            "cafe",
+            "restaurant",
+            "fast_food",
+            "bakery",
+            "bar",
+            "beer"
+          ],
+          "#b45309",
+          [
+            "shop",
+            "grocery",
+            "convenience",
+            "supermarket",
+            "clothing_store",
+            "alcohol_shop",
+            "butcher",
+            "bank",
+            "atm"
+          ],
+          "#4338ca",
+          [
+            "parking",
+            "fuel",
+            "car",
+            "bicycle_rental"
+          ],
+          "#0f766e",
           "#475569"
         ],
         "text-halo-color": "rgba(255, 255, 255, 0.94)",
@@ -4926,7 +4958,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "poi",
-      "minzoom": 14.8,
+      "minzoom": 14.0,
       "filter": [
         "all",
         [
@@ -5007,6 +5039,7 @@
               ],
               [
                 "college",
+                "school",
                 "hospital",
                 "town_hall",
                 "stadium",
@@ -5014,7 +5047,8 @@
                 "museum",
                 "theme_park",
                 "fire_station",
-                "police"
+                "police",
+                "post"
               ],
               true,
               false
@@ -5027,6 +5061,7 @@
               ],
               [
                 "university",
+                "school",
                 "hospital",
                 "townhall",
                 "courthouse",
@@ -5034,6 +5069,7 @@
                 "research",
                 "educational_institution",
                 "department_store",
+                "mall",
                 "dormitory"
               ],
               true,
@@ -5195,7 +5231,7 @@
         ],
         "icon-size": 0.9,
         "icon-optional": true,
-        "icon-padding": 2,
+        "icon-padding": 1.5,
         "text-anchor": "top",
         "text-offset": [
           0,
@@ -5232,12 +5268,12 @@
           [
             "zoom"
           ],
-          14.8,
-          11,
+          14.0,
+          10.8,
           17,
-          12
+          11.8
         ],
-        "text-padding": 2,
+        "text-padding": 1.5,
         "symbol-sort-key": [
           "coalesce",
           [
@@ -5278,6 +5314,34 @@
             "post"
           ],
           "#1e3a5f",
+          [
+            "cafe",
+            "restaurant",
+            "fast_food",
+            "bakery",
+            "bar",
+            "beer"
+          ],
+          "#b45309",
+          [
+            "shop",
+            "grocery",
+            "convenience",
+            "supermarket",
+            "clothing_store",
+            "alcohol_shop",
+            "butcher",
+            "bank",
+            "atm"
+          ],
+          "#4338ca",
+          [
+            "parking",
+            "fuel",
+            "car",
+            "bicycle_rental"
+          ],
+          "#0f766e",
           "#475569"
         ],
         "text-halo-color": "rgba(255, 255, 255, 0.94)",
@@ -5290,7 +5354,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "poi",
-      "minzoom": 14,
+      "minzoom": 13.3,
       "filter": [
         "all",
         [
@@ -5371,6 +5435,7 @@
               ],
               [
                 "college",
+                "school",
                 "hospital",
                 "town_hall",
                 "stadium",
@@ -5378,7 +5443,8 @@
                 "museum",
                 "theme_park",
                 "fire_station",
-                "police"
+                "police",
+                "post"
               ],
               true,
               false
@@ -5391,6 +5457,7 @@
               ],
               [
                 "university",
+                "school",
                 "hospital",
                 "townhall",
                 "courthouse",
@@ -5398,6 +5465,7 @@
                 "research",
                 "educational_institution",
                 "department_store",
+                "mall",
                 "dormitory"
               ],
               true,
@@ -5555,7 +5623,7 @@
         ],
         "icon-size": 0.92,
         "icon-optional": true,
-        "icon-padding": 2,
+        "icon-padding": 1.5,
         "text-anchor": "top",
         "text-offset": [
           0,
@@ -5592,12 +5660,12 @@
           [
             "zoom"
           ],
-          14,
+          13.3,
           11,
           17,
           12
         ],
-        "text-padding": 2,
+        "text-padding": 1.5,
         "symbol-sort-key": [
           "coalesce",
           [
@@ -5638,6 +5706,34 @@
             "post"
           ],
           "#1e3a5f",
+          [
+            "cafe",
+            "restaurant",
+            "fast_food",
+            "bakery",
+            "bar",
+            "beer"
+          ],
+          "#b45309",
+          [
+            "shop",
+            "grocery",
+            "convenience",
+            "supermarket",
+            "clothing_store",
+            "alcohol_shop",
+            "butcher",
+            "bank",
+            "atm"
+          ],
+          "#4338ca",
+          [
+            "parking",
+            "fuel",
+            "car",
+            "bicycle_rental"
+          ],
+          "#0f766e",
           "#475569"
         ],
         "text-halo-color": "rgba(255, 255, 255, 0.94)",
@@ -5650,7 +5746,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "poi",
-      "minzoom": 13.5,
+      "minzoom": 12.5,
       "filter": [
         "all",
         [
@@ -5729,6 +5825,7 @@
             ],
             [
               "college",
+              "school",
               "hospital",
               "town_hall",
               "stadium",
@@ -5736,7 +5833,8 @@
               "museum",
               "theme_park",
               "fire_station",
-              "police"
+              "police",
+              "post"
             ],
             true,
             false
@@ -5749,6 +5847,7 @@
             ],
             [
               "university",
+              "school",
               "hospital",
               "townhall",
               "courthouse",
@@ -5756,6 +5855,7 @@
               "research",
               "educational_institution",
               "department_store",
+              "mall",
               "dormitory"
             ],
             true,
@@ -5900,7 +6000,7 @@
         ],
         "icon-size": 0.95,
         "icon-optional": true,
-        "icon-padding": 2,
+        "icon-padding": 1.5,
         "text-anchor": "top",
         "text-offset": [
           0,
@@ -5937,12 +6037,12 @@
           [
             "zoom"
           ],
-          13.5,
+          12.5,
           11,
           16,
           12.5
         ],
-        "text-padding": 2,
+        "text-padding": 1.5,
         "symbol-sort-key": [
           "coalesce",
           [
@@ -5983,7 +6083,35 @@
             "post"
           ],
           "#1e3a5f",
-          "#1e293b"
+          [
+            "cafe",
+            "restaurant",
+            "fast_food",
+            "bakery",
+            "bar",
+            "beer"
+          ],
+          "#b45309",
+          [
+            "shop",
+            "grocery",
+            "convenience",
+            "supermarket",
+            "clothing_store",
+            "alcohol_shop",
+            "butcher",
+            "bank",
+            "atm"
+          ],
+          "#4338ca",
+          [
+            "parking",
+            "fuel",
+            "car",
+            "bicycle_rental"
+          ],
+          "#0f766e",
+          "#475569"
         ],
         "text-halo-color": "rgba(255, 255, 255, 0.94)",
         "text-halo-width": 1.5,
@@ -5995,7 +6123,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "poi",
-      "minzoom": 12,
+      "minzoom": 11.5,
       "filter": [
         "all",
         [
@@ -6109,7 +6237,7 @@
         ],
         "icon-size": 0.95,
         "icon-optional": true,
-        "icon-padding": 2,
+        "icon-padding": 1.5,
         "text-anchor": "top",
         "text-offset": [
           0,
@@ -6146,12 +6274,12 @@
           [
             "zoom"
           ],
-          12,
-          11,
+          11.5,
+          11.5,
           15,
-          12.5
+          13
         ],
-        "text-padding": 2,
+        "text-padding": 1.5,
         "symbol-sort-key": [
           "coalesce",
           [
@@ -6232,7 +6360,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation_name",
-      "minzoom": 15,
+      "minzoom": 14.3,
       "filter": [
         "all",
         [

@@ -1,37 +1,24 @@
-// wBus Lightweight Offline & Static Asset Service Worker (v6)
-const CACHE_NAME = "wbus-v6";
+// wBus Lightweight Offline & Static Asset Service Worker (v7)
+const CACHE_NAME = "wbus-v7";
 
-const PRECACHE_ASSETS = [
-    "/favicon.ico",
-    "/apple-touch-icon.png",
-    "/workers/maplibre-gl-worker.mjs",
-    "/styles/liberty.json",
-    "/styles/darker.json",
-    "/schedule.json",
-];
+const PRECACHE_ASSETS = ["/favicon.ico", "/apple-touch-icon.png", "/workers/maplibre-gl-worker.mjs", "/styles/liberty.json", "/styles/darker.json", "/schedule.json",];
 
 self.addEventListener("install", (event) => {
-    event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-                console.warn("[SW] Precache asset fetch failure:", err);
-            });
-        }).then(() => self.skipWaiting())
-    );
+    event.waitUntil(caches.open(CACHE_NAME).then((cache) => {
+        return cache.addAll(PRECACHE_ASSETS).catch((err) => {
+            console.warn("[SW] Precache asset fetch failure:", err);
+        });
+    }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
-    event.waitUntil(
-        caches.keys().then((keys) => {
-            return Promise.all(
-                keys.map((key) => {
-                    if (key !== CACHE_NAME) {
-                        return caches.delete(key);
-                    }
-                })
-            );
-        }).then(() => self.clients.claim())
-    );
+    event.waitUntil(caches.keys().then((keys) => {
+        return Promise.all(keys.map((key) => {
+            if (key !== CACHE_NAME) {
+                return caches.delete(key);
+            }
+        }));
+    }).then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -49,50 +36,40 @@ self.addEventListener("fetch", (event) => {
     }
 
     // 3. Static public assets (map workers, map styles, icons, fonts, schedule): Stale-While-Revalidate
-    const isStaticAsset =
-        url.pathname.startsWith("/workers/") ||
-        url.pathname.startsWith("/styles/") ||
-        url.pathname.endsWith(".json") ||
-        url.pathname.endsWith(".png") ||
-        url.pathname.endsWith(".ico") ||
-        url.pathname.endsWith(".woff2");
+    const isStaticAsset = url.pathname.startsWith("/workers/") || url.pathname.startsWith("/styles/") || url.pathname.endsWith(".json") || url.pathname.endsWith(".png") || url.pathname.endsWith(".ico") || url.pathname.endsWith(".woff2");
 
     if (isStaticAsset) {
-        event.respondWith(
-            caches.open(CACHE_NAME).then(async (cache) => {
-                const cachedResponse = await cache.match(request);
-                const fetchPromise = fetch(request).then(async (networkResponse) => {
-                    if (networkResponse && networkResponse.status === 200) {
-                        await cache.put(request, networkResponse.clone());
-                    }
-                    return networkResponse;
-                }).catch(() => null);
-
-                if (cachedResponse) {
-                    event.waitUntil(fetchPromise);
-                    return cachedResponse;
+        event.respondWith(caches.open(CACHE_NAME).then(async (cache) => {
+            const cachedResponse = await cache.match(request);
+            const fetchPromise = fetch(request).then(async (networkResponse) => {
+                if (networkResponse && networkResponse.status === 200) {
+                    await cache.put(request, networkResponse.clone());
                 }
+                return networkResponse;
+            }).catch(() => null);
 
-                const networkResponse = await fetchPromise;
-                return networkResponse || new Response("Offline / Asset not found", {status: 503});
-            })
-        );
+            if (cachedResponse) {
+                event.waitUntil(fetchPromise);
+                return cachedResponse;
+            }
+
+            const networkResponse = await fetchPromise;
+            return networkResponse || new Response("Offline / Asset not found", {status: 503});
+        }));
         return;
     }
 
     // 4. HTML document navigation: Network First, fallback to cached page when offline
     if (request.mode === "navigate") {
-        event.respondWith(
-            fetch(request).then((response) => {
-                if (response && response.status === 200) {
-                    const clone = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-                }
-                return response;
-            }).catch(async () => {
-                const cached = await caches.match(request);
-                return cached || caches.match("/");
-            })
-        );
+        event.respondWith(fetch(request).then((response) => {
+            if (response && response.status === 200) {
+                const clone = response.clone();
+                caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            }
+            return response;
+        }).catch(async () => {
+            const cached = await caches.match(request);
+            return cached || caches.match("/");
+        }));
     }
 });
