@@ -7,12 +7,19 @@ export const SETTINGS_COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
 export type LivePollingIntervalMs = 5000 | 10000 | 15000 | 30000;
 export type FontScale = "normal" | "large";
+export type PoiDisplayMode = "essential" | "standard" | "detailed";
 
 export const LIVE_POLLING_INTERVAL_OPTIONS: readonly LivePollingIntervalMs[] = [
     5000,
     10000,
     15000,
     30000,
+];
+
+export const POI_DISPLAY_MODE_OPTIONS: readonly PoiDisplayMode[] = [
+    "essential",
+    "standard",
+    "detailed",
 ];
 
 export interface AppSettings {
@@ -28,6 +35,8 @@ export interface AppSettings {
     showTimetablePins: boolean;
     showWikiPins: boolean;
     showBusPlateNumber: boolean;
+    poiDisplayMode: PoiDisplayMode;
+    show3dBuildings: boolean;
     rememberMapView: boolean;
     showMapControls: boolean;
     reduceMotion: boolean;
@@ -47,6 +56,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     showTimetablePins: true,
     showWikiPins: true,
     showBusPlateNumber: false,
+    poiDisplayMode: "detailed",
+    show3dBuildings: true,
     rememberMapView: true,
     showMapControls: true,
     reduceMotion: false,
@@ -125,6 +136,18 @@ function sanitizeSettings(raw: unknown): AppSettings {
             ? obj.showBusPlateNumber
             : DEFAULT_APP_SETTINGS.showBusPlateNumber;
 
+    const poiDisplayMode: PoiDisplayMode =
+        obj.poiDisplayMode === "essential" ||
+        obj.poiDisplayMode === "standard" ||
+        obj.poiDisplayMode === "detailed"
+            ? obj.poiDisplayMode
+            : DEFAULT_APP_SETTINGS.poiDisplayMode;
+
+    const show3dBuildings: boolean =
+        typeof obj.show3dBuildings === "boolean"
+            ? obj.show3dBuildings
+            : DEFAULT_APP_SETTINGS.show3dBuildings;
+
     const rememberMapView: boolean =
         typeof obj.rememberMapView === "boolean"
             ? obj.rememberMapView
@@ -158,6 +181,8 @@ function sanitizeSettings(raw: unknown): AppSettings {
         showTimetablePins,
         showWikiPins,
         showBusPlateNumber,
+        poiDisplayMode,
+        show3dBuildings,
         rememberMapView,
         showMapControls,
         reduceMotion,

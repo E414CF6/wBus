@@ -4,6 +4,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import {getMapStyleUrl, getMaxCanvasSize} from "@features/map-view/getMapData";
 import {createMapViewFromMap, getInitialMapView, saveMapView} from "@features/map-view/MapViewStorage";
+import {
+    applyMapDetailSettings,
+    extractMapPoiFromFeature,
+    getExistingInteractivePoiLayers,
+    isLayerGroupHit,
+    type SelectedMapPoi,
+} from "./lib/poiLayerUtils";
+import {STOP_INTERACTIVE_LAYER_IDS} from "./lib/stopLayerUtils";
 
 import {MAP_SETTINGS} from "@shared/config/env";
 import {UI_TEXT} from "@shared/config/locale";
@@ -17,7 +25,7 @@ import {setWorkerUrl} from "maplibre-gl";
 import {AlertCircle, AlertTriangle, Navigation} from "lucide-react";
 import {useTheme} from "next-themes";
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import MapGL, {AttributionControl, GeolocateControl, MapRef, NavigationControl} from "react-map-gl/maplibre";
+import MapGL, {AttributionControl, GeolocateControl, MapRef, Marker, NavigationControl} from "react-map-gl/maplibre";
 
 // Set MapLibre GL JS v6 Web Worker path to locally served static asset
 if (typeof window !== "undefined") {
@@ -35,6 +43,10 @@ interface MapProps {
     isPinPlacementMode?: boolean;
     /** Callback fired when clicking the map in pin placement mode */
     onPinPlacementClick?: (coords: { lat: number; lng: number }) => void;
+    /** Callback fired when clicking a base-map POI (station, school, hospital, park, cafe, etc.) */
+    onSelectMapPoi?: (poi: SelectedMapPoi) => void;
+    /** Currently selected base-map POI for map highlight marker */
+    selectedMapPoi?: SelectedMapPoi | null;
     /** Content to render inside the map (route layers, markers, etc.) */
     children?: React.ReactNode;
 }
@@ -52,12 +64,15 @@ export default function Map({
                                 onReady,
                                 isPinPlacementMode = false,
                                 onPinPlacementClick,
+                                onSelectMapPoi,
+                                selectedMapPoi = null,
                                 children,
                             }: MapProps) {
     const mapRef = useRef<MapRef>(null);
     const {setMap} = useAppMapContext();
     const {settings} = useAppSettings();
     const readyOnceRef = useRef(false);
+    const poiHoveredRef = useRef(false);
     const {resolvedTheme} = useTheme();
 
     const [locationToast, setLocationToast] = useState<LocationToastState | null>(null);
@@ -87,10 +102,14 @@ export default function Map({
 
         if (mapRef.current) {
             setMap(mapRef.current);
+            applyMapDetailSettings(mapRef.current.getMap(), {
+                poiDisplayMode: settings.poiDisplayMode,
+                show3dBuildings: settings.show3dBuildings,
+            });
         }
 
         onReady?.();
-    }, [onReady, setMap]);
+    }, [onReady, setMap, settings.poiDisplayMode, settings.show3dBuildings]);
 
     const handleError = useCallback((e: unknown) => {
         const errDetail = (e as { error?: Error })?.error?.message || (e as { error?: Error })?.error || e;
@@ -139,6 +158,27 @@ export default function Map({
     const handleOutOfMaxBounds = useCallback(() => {
         showLocationToast(UI_TEXT.MAP.GEOLOCATE_OUT_OF_BOUNDS, "warning");
     }, [showLocationToast]);
+
+    // Keep base-map POI density & 3D building visibility synced across settings & theme switches
+    useEffect(() => {
+        const mapInstance = mapRef.current?.getMap();
+        if (!mapInstance) return;
+
+        const syncMapDetails = () => {
+            applyMapDetailSettings(mapInstance, {
+                poiDisplayMode: settings.poiDisplayMode,
+                show3dBuildings: settings.show3dBuildings,
+            });
+        };
+
+        if (mapInstance.isStyleLoaded()) {
+            syncMapDetails();
+        }
+        mapInstance.on("style.load", syncMapDetails);
+        return () => {
+            mapInstance.off("style.load", syncMapDetails);
+        };
+    }, [settings.poiDisplayMode, settings.show3dBuildings, resolvedTheme]);
 
     // Safety timeout in case onLoad is delayed or interrupted
     useEffect(() => {
@@ -222,6 +262,27 @@ export default function Map({
                 style={{width: "100%", height: "100%", position: "absolute", inset: 0}}
                 cursor={isPinPlacementMode ? "crosshair" : undefined}
                 touchPitch={false}
+                onMouseMove={(e) => {
+                    if (isPinPlacementMode) return;
+                    const mapInstance = mapRef.current?.getMap();
+                    if (!mapInstance) return;
+
+                    if (isLayerGroupHit(mapInstance, e.point, STOP_INTERACTIVE_LAYER_IDS)) {
+                        poiHoveredRef.current = false;
+                        return;
+                    }
+
+                    const poiLayers = getExistingInteractivePoiLayers(mapInstance);
+                    const hasPoi = isLayerGroupHit(mapInstance, e.point, poiLayers);
+
+                    if (hasPoi) {
+                        poiHoveredRef.current = true;
+                        mapInstance.getCanvas().style.cursor = "pointer";
+                    } else if (poiHoveredRef.current) {
+                        poiHoveredRef.current = false;
+                        mapInstance.getCanvas().style.cursor = "";
+                    }
+                }}
                 onClick={(e) => {
                     if (isPinPlacementMode && onPinPlacementClick) {
                         onPinPlacementClick({lat: e.lngLat.lat, lng: e.lngLat.lng});
@@ -233,8 +294,44 @@ export default function Map({
                         window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
                         window.dispatchEvent(new CustomEvent("wbus:deselect-stop"));
                     }
+
+                    const mapInstance = mapRef.current?.getMap();
+                    if (!mapInstance || !onSelectMapPoi) return;
+                    if (isLayerGroupHit(mapInstance, e.point, STOP_INTERACTIVE_LAYER_IDS)) return;
+
+                    const poiLayers = getExistingInteractivePoiLayers(mapInstance);
+                    if (poiLayers.length === 0) return;
+
+                    const features = mapInstance.queryRenderedFeatures(e.point, {layers: poiLayers});
+                    for (const feature of features) {
+                        const poi = extractMapPoiFromFeature(feature, {
+                            lat: e.lngLat.lat,
+                            lng: e.lngLat.lng,
+                        });
+                        if (poi) {
+                            onSelectMapPoi(poi);
+                            mapInstance.easeTo({
+                                center: [poi.lng, poi.lat],
+                                offset: [0, -110],
+                                duration: 350,
+                            });
+                            break;
+                        }
+                    }
                 }}
             >
+                {selectedMapPoi && (
+                    <Marker
+                        longitude={selectedMapPoi.lng}
+                        latitude={selectedMapPoi.lat}
+                        anchor="center"
+                    >
+                        <div className="relative flex items-center justify-center pointer-events-none">
+                            <span className="absolute h-8 w-8 rounded-full bg-blue-500/25 animate-ping"/>
+                            <span className="h-4 w-4 rounded-full bg-blue-600 border-2 border-white shadow-md"/>
+                        </div>
+                    </Marker>
+                )}
                 <GeolocateControl
                     position="top-right"
                     positionOptions={{

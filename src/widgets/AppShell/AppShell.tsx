@@ -24,7 +24,11 @@ import {UI_TEXT} from "@shared/config/locale";
 import {useAppMapContext} from "@shared/context/AppMapContext";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
 import {isWeekend} from "@shared/lib/timeUtils";
+import {markModalReplacing} from "@shared/ui";
+import {isDesktopViewport} from "@shared/ui/useIsDesktop";
 import {BottomNav} from "@widgets/BottomNav";
+import {MapPoiBottomSheet} from "@widgets/MapContainer/ui/MapPoiBottomSheet";
+import type {SelectedMapPoi} from "@widgets/MapContainer/lib/poiLayerUtils";
 import {WikiPinModal} from "@widgets/MapContainer/ui/WikiPinModal";
 import {WikiPinListModal} from "@widgets/MapContainer/ui/WikiPinListModal";
 import {WikiCreateModal} from "@widgets/MapContainer/ui/WikiCreateModal";
@@ -143,7 +147,19 @@ function MapAppShell() {
         slug?: string;
         draft?: Partial<WikiFormDraft>;
     } | null>(null);
+    const [selectedMapPoi, setSelectedMapPoi] = useState<SelectedMapPoi | null>(null);
     const isPinPlacementMode = pendingPinCoords !== null;
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const closePoiSheet = () => setSelectedMapPoi(null);
+        window.addEventListener("wbus:focus-stop", closePoiSheet);
+        window.addEventListener("wbus:close-poi-sheet", closePoiSheet);
+        return () => {
+            window.removeEventListener("wbus:focus-stop", closePoiSheet);
+            window.removeEventListener("wbus:close-poi-sheet", closePoiSheet);
+        };
+    }, []);
 
     const closeMapPopupsForWiki = useCallback(() => {
         if (typeof window !== "undefined") {
@@ -151,6 +167,7 @@ function MapAppShell() {
             window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
             window.dispatchEvent(new CustomEvent("wbus:close-bus-list"));
         }
+        setSelectedMapPoi(null);
         setPinContextMenu(null);
         setPinActionError(null);
     }, []);
@@ -507,6 +524,11 @@ function MapAppShell() {
                 <MapWrapper
                     isPinPlacementMode={isPinPlacementMode}
                     onPinPlacementClick={(coords) => setPendingPinCoords(coords)}
+                    onSelectMapPoi={(poi) => {
+                        setPinContextMenu(null);
+                        setSelectedMapPoi(poi);
+                    }}
+                    selectedMapPoi={selectedMapPoi}
                 >
                     <RouteLayer
                         routeName={activeRoute}
@@ -524,10 +546,12 @@ function MapAppShell() {
                         selectedSlug={activeWikiModal?.slug ?? null}
                         isPinPlacementMode={isPinPlacementMode}
                         onSelectWikiPin={(slug) => {
+                            setSelectedMapPoi(null);
                             setPinContextMenu(null);
                             setActiveWikiModal({slug, mode: "read"});
                         }}
                         onPinContextMenu={(page, position) => {
+                            setSelectedMapPoi(null);
                             setPinContextMenu({page, position});
                         }}
                     />
@@ -651,6 +675,43 @@ function MapAppShell() {
                     setPendingCreateFormDraft(draft);
                     setCreateWikiDraft(null);
                     setPendingPinCoords({lat: fallbackLat, lng: fallbackLng});
+                }}
+            />
+
+            {/* 2-e. In-Map Base POI Detail & Nearby Bus Stops Sheet */}
+            <MapPoiBottomSheet
+                poi={selectedMapPoi}
+                onClose={() => setSelectedMapPoi(null)}
+                onSelectNearbyStop={(stop) => {
+                    markModalReplacing("poi-detail");
+                    setSelectedMapPoi(null);
+                    if (typeof window !== "undefined") {
+                        window.dispatchEvent(new CustomEvent("wbus:focus-stop", {detail: stop}));
+                        if (isDesktopViewport()) {
+                            window.dispatchEvent(new CustomEvent("wbus:open-bus-list"));
+                        }
+                    }
+                    if (map && stop.gpslong && stop.gpslati) {
+                        map.flyTo({
+                            center: [stop.gpslong, stop.gpslati],
+                            zoom: Math.max(map.getZoom(), 15.5),
+                            offset: [0, -110],
+                            duration: 450,
+                        });
+                    }
+                }}
+                onCreateWikiPinAtPoi={(poi) => {
+                    markModalReplacing("poi-detail");
+                    setSelectedMapPoi(null);
+                    setCreateWikiDraft({
+                        lat: poi.lat,
+                        lng: poi.lng,
+                        draft: {
+                            title: poi.name,
+                            subtitle: poi.categoryLabel,
+                            tagsText: poi.categoryTag,
+                        },
+                    });
                 }}
             />
 

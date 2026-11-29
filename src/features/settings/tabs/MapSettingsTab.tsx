@@ -6,6 +6,8 @@ import {
     type AppSettings,
     LIVE_POLLING_INTERVAL_OPTIONS,
     type LivePollingIntervalMs,
+    POI_DISPLAY_MODE_OPTIONS,
+    type PoiDisplayMode,
 } from "@shared/config/settingsCookie";
 import {triggerHaptic} from "@shared/utils/haptics";
 import {UI_TEXT} from "@shared/config/locale";
@@ -13,6 +15,9 @@ import {SettingsBlock, SettingsGroup, SettingsSectionHeader, SettingsToggleRow} 
 
 const POLLING_INTERVAL_LABELS: Record<LivePollingIntervalMs, { label: string; hint: string }> =
     UI_TEXT.SETTINGS.MAP.POLLING_LABELS;
+
+const POI_DISPLAY_MODE_LABELS: Record<PoiDisplayMode, { label: string; hint: string }> =
+    UI_TEXT.SETTINGS.MAP.POI_DISPLAY_MODE_LABELS;
 
 interface MapSettingsTabProps {
     settings: AppSettings;
@@ -151,6 +156,58 @@ export const MapSettingsTab: React.FC<MapSettingsTabProps> = ({settings, onUpdat
                         onUpdateSettings({showWikiPins: next});
                     }}
                     ariaLabel={UI_TEXT.SETTINGS.MAP.WIKI_PINS_ARIA}
+                />
+
+                <SettingsBlock>
+                    <div>
+                        <p className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white">
+                            {UI_TEXT.SETTINGS.MAP.POI_DISPLAY_MODE_TITLE}
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                            {UI_TEXT.SETTINGS.MAP.POI_DISPLAY_MODE_DESC}
+                        </p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                        {POI_DISPLAY_MODE_OPTIONS.map((mode) => {
+                            const meta = POI_DISPLAY_MODE_LABELS[mode];
+                            const active = settings.poiDisplayMode === mode;
+                            return (
+                                <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() => {
+                                        triggerHaptic("selection");
+                                        onUpdateSettings({poiDisplayMode: mode});
+                                    }}
+                                    className={`flex flex-col items-center justify-center py-2 px-1.5 rounded-xl border transition cursor-pointer ${
+                                        active
+                                            ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent shadow-xs"
+                                            : "bg-white dark:bg-white/5 text-slate-700 dark:text-slate-300 border-black/10 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10"
+                                    }`}
+                                >
+                                    <span className="text-xs font-black">{meta.label}</span>
+                                    <span
+                                        className={`text-[10px] font-semibold mt-0.5 ${
+                                            active ? "text-white/75 dark:text-slate-600" : "text-slate-400"
+                                        }`}
+                                    >
+                                        {meta.hint}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </SettingsBlock>
+
+                <SettingsToggleRow
+                    title={UI_TEXT.SETTINGS.MAP.BUILDINGS_3D_TITLE}
+                    description={UI_TEXT.SETTINGS.MAP.BUILDINGS_3D_DESC}
+                    checked={settings.show3dBuildings}
+                    onChange={(next) => {
+                        triggerHaptic("selection");
+                        onUpdateSettings({show3dBuildings: next});
+                    }}
+                    ariaLabel={UI_TEXT.SETTINGS.MAP.BUILDINGS_3D_ARIA}
                 />
 
                 <SettingsToggleRow

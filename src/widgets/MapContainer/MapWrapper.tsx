@@ -2,6 +2,7 @@
 
 import React from "react";
 import Map from "./Map";
+import type {SelectedMapPoi} from "./lib/poiLayerUtils";
 
 // ----------------------------------------------------------------------
 // Types
@@ -14,6 +15,10 @@ type MapWrapperProps = {
     isPinPlacementMode?: boolean;
     /** Callback fired when clicking the map in pin placement mode */
     onPinPlacementClick?: (coords: { lat: number; lng: number }) => void;
+    /** Callback fired when clicking a base-map POI */
+    onSelectMapPoi?: (poi: SelectedMapPoi) => void;
+    /** Currently selected base-map POI for map highlight marker */
+    selectedMapPoi?: SelectedMapPoi | null;
     /** Feature-specific layers passed as children (e.g., RouteLayer) */
     children?: React.ReactNode;
 };
@@ -31,6 +36,8 @@ const MapWrapper: React.FC<MapWrapperProps> = ({
                                                    onReady,
                                                    isPinPlacementMode,
                                                    onPinPlacementClick,
+                                                   onSelectMapPoi,
+                                                   selectedMapPoi,
                                                    children,
                                                }) => {
     return (
@@ -38,6 +45,8 @@ const MapWrapper: React.FC<MapWrapperProps> = ({
             onReady={onReady}
             isPinPlacementMode={isPinPlacementMode}
             onPinPlacementClick={onPinPlacementClick}
+            onSelectMapPoi={onSelectMapPoi}
+            selectedMapPoi={selectedMapPoi}
         >
             {children}
         </Map>
