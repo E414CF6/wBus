@@ -192,6 +192,10 @@ export function resolveInitialCity({
         return matchedQueryCity;
     }
 
+    if (params.get("page") === "yonsei_mirae") {
+        return DEFAULT_CITY;
+    }
+
     return findCityByCode(savedCode) ?? DEFAULT_CITY;
 }
 

@@ -7,3 +7,4 @@ export * from "./routeMetadata";
 export * from "./directionService";
 export * from "./polylineService";
 export * from "./routeCategory";
+export * from "./yonseiRoutes";

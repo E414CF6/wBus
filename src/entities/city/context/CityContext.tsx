@@ -163,6 +163,8 @@ export function CityContextProvider({children}: CityContextProviderProps) {
                         url.searchParams.delete("route");
                         url.searchParams.delete("subTab");
                         url.searchParams.delete("modal");
+                        url.searchParams.delete("page");
+                        url.searchParams.delete("view");
                         window.history.replaceState(null, "", `${url.pathname}${url.search}`);
                     }
                 } catch {

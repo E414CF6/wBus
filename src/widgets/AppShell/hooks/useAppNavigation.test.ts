@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {getBookmarkStorageKey, getRecentRoutesStorageKey} from "@shared/config/env";
-import {buildMapUrl} from "./useAppNavigation";
+import {buildMapUrl, resolveInitialViewTab, YONSEI_PAGE_QUERY} from "./useAppNavigation";
 
 describe("buildMapUrl", () => {
     it("preserves route=0 with cityCode parameter correctly", () => {
@@ -37,5 +37,20 @@ describe("storage key helpers", () => {
         expect(getBookmarkStorageKey("11")).toBe("wbus_bookmarks_11");
         expect(getRecentRoutesStorageKey("32020")).toBe("wbus_recent_map_routes");
         expect(getRecentRoutesStorageKey("11")).toBe("wbus_recent_routes_11");
+    });
+});
+
+describe("Hidden Yonsei page query resolution", () => {
+    it("defaults to map on root and normal city/route/wiki URLs", () => {
+        expect(resolveInitialViewTab({search: ""})).toBe("map");
+        expect(resolveInitialViewTab({search: "?cityCode=32020"})).toBe("map");
+        expect(resolveInitialViewTab({search: "?cityCode=32020&route=30"})).toBe("map");
+        expect(resolveInitialViewTab({search: "?wiki=연세대학교"})).toBe("map");
+    });
+
+    it("activates yonsei view only when ?page=yonsei_mirae is specified", () => {
+        expect(resolveInitialViewTab({search: `?page=${YONSEI_PAGE_QUERY}`})).toBe("yonsei");
+        expect(resolveInitialViewTab({search: `?cityCode=32020&page=${YONSEI_PAGE_QUERY}`})).toBe("yonsei");
+        expect(resolveInitialViewTab({search: "?page=other"})).toBe("map");
     });
 });

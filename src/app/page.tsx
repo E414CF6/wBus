@@ -17,7 +17,7 @@ export default async function HomePage({
     searchParams: Promise<{ page?: string }>;
 }) {
     const sp = await searchParams;
-    if (sp.page === "wiki" || sp.page === "yonsei_mirae") {
+    if (sp.page === "wiki") {
         redirect("/");
     }
 

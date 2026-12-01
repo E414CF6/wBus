@@ -7,6 +7,10 @@ import {useAppSettings} from "@shared/context/AppSettingsContext";
 import {useCityContext} from "@entities/city";
 import type {DayMode} from "@shared/types/navigation";
 
+export type AppViewTab = "yonsei" | "map";
+
+export const YONSEI_PAGE_QUERY = "yonsei_mirae";
+
 export function buildMapUrl(
     route: string | null | undefined,
     cityCode?: string,
@@ -26,6 +30,23 @@ export function buildMapUrl(
     return qs ? `/?${qs}` : "/";
 }
 
+/**
+ * Resolves the active view tab from URL query parameters.
+ * Map view is always the default; the Yonsei timetable page is shown only when `?page=yonsei_mirae` is present.
+ */
+export function resolveInitialViewTab({
+                                          search,
+                                      }: {
+    search?: URLSearchParams | string | null;
+    cityCode?: string | null;
+}): AppViewTab {
+    const params =
+        typeof search === "string"
+            ? new URLSearchParams(search)
+            : search ?? new URLSearchParams();
+    return params.get("page") === YONSEI_PAGE_QUERY ? "yonsei" : "map";
+}
+
 export function useAppNavigation() {
     const searchParams = useSearchParams();
     const {currentCity, isCityReady} = useCityContext();
@@ -38,6 +59,10 @@ export function useAppNavigation() {
         setPrevDefaultDayMode(settings.defaultDayMode);
         setDayMode(settings.defaultDayMode);
     }
+
+    const [activeTab, setActiveTab] = useState<AppViewTab>(() =>
+        resolveInitialViewTab({search: searchParams})
+    );
 
     // Route & Map Activation State
     const [selectedRoute, setSelectedRoute] = useState<string>(() => {
@@ -56,15 +81,22 @@ export function useAppNavigation() {
         if (!queryRoute) {
             setSelectedRoute("");
         }
+        if (activeTab !== "map") {
+            setActiveTab("map");
+        }
     }
 
-    // Synchronize route when searchParams change
+    // Synchronize route & hidden page query when searchParams change
     const [prevSearchParams, setPrevSearchParams] = useState(searchParams);
     if (searchParams !== prevSearchParams) {
         setPrevSearchParams(searchParams);
         const queryRoute = searchParams.get("route");
         if (queryRoute !== null && queryRoute !== "" && queryRoute !== selectedRoute) {
             setSelectedRoute(queryRoute);
+        }
+        const nextTab = resolveInitialViewTab({search: searchParams});
+        if (nextTab !== activeTab) {
+            setActiveTab(nextTab);
         }
     }
 
@@ -75,6 +107,7 @@ export function useAppNavigation() {
             const search = new URLSearchParams(window.location.search);
             const queryRoute = search.get("route");
             if (queryRoute !== null && queryRoute !== "") setSelectedRoute(queryRoute);
+            setActiveTab(resolveInitialViewTab({search}));
         };
 
         window.addEventListener("popstate", handlePopState);
@@ -130,11 +163,38 @@ export function useAppNavigation() {
         [currentCityCode]
     );
 
+    const handleSwitchToMap = useCallback(
+        (routeOverride?: string, cityCodeOverride?: string) => {
+            setActiveTab("map");
+            const targetCityCode = cityCodeOverride || currentCityCode;
+            const targetRoute = routeOverride !== undefined ? routeOverride : selectedRoute;
+            if (typeof window !== "undefined") {
+                window.history.replaceState(
+                    null,
+                    "",
+                    buildMapUrl(targetRoute, targetCityCode)
+                );
+            }
+        },
+        [selectedRoute, currentCityCode]
+    );
+
+    const handleSelectMapRoute = useCallback(
+        (route: string, cityCode?: string) => {
+            setActiveTab("map");
+            handleRouteChange(route, cityCode);
+        },
+        [handleRouteChange]
+    );
+
     return {
+        activeTab,
         dayMode,
         setDayMode,
         selectedRoute,
         setSelectedRoute,
         handleRouteChange,
+        handleSelectMapRoute,
+        handleSwitchToMap,
     };
 }

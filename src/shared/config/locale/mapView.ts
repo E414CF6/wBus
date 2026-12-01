@@ -49,6 +49,7 @@ export const MAP_VIEW_STRINGS = {
         WIKI_CANCEL_TITLE: "핀 추가 취소",
         WIKI_TITLE: "위키",
         WIKI_CANCEL_SHORT: "추가 취소",
+        MAP_VIEW_TITLE: "실시간 지도로 보기",
         SETTINGS_ARIA: "환경설정 열기",
         SETTINGS_TITLE: "환경설정",
     },

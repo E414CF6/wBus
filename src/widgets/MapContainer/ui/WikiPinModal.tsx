@@ -35,6 +35,7 @@ export interface WikiPinModalProps {
     onClose: () => void;
     onSelectSlug: (nextSlug: string) => void;
     onSelectRouteOnMap: (routeNo: string, cityCode: string) => void;
+    onViewOnMap?: (doc: WikiPageDocument) => void;
     onCreateNewFromSlug?: (slug: string) => void;
     onRequestMovePin?: (doc: WikiPageDocument) => void;
     onPickLocationInEditor?: (slug: string, draft: WikiFormDraft) => void;
@@ -63,6 +64,7 @@ export const WikiPinModal: React.FC<WikiPinModalProps> = ({
                                                               onClose,
                                                               onSelectSlug,
                                                               onSelectRouteOnMap,
+                                                              onViewOnMap,
                                                               onCreateNewFromSlug,
                                                               onRequestMovePin,
                                                               onPickLocationInEditor,
@@ -140,13 +142,17 @@ export const WikiPinModal: React.FC<WikiPinModalProps> = ({
     };
 
     const handleFlyToPin = (doc: WikiPageDocument) => {
-        if (!map || typeof doc.lat !== "number" || typeof doc.lng !== "number") return;
+        if (typeof doc.lat !== "number" || typeof doc.lng !== "number") return;
         triggerHaptic("light");
-        map.flyTo({
-            center: [doc.lng, doc.lat],
-            zoom: Math.max(map.getZoom(), 15.5),
-            duration: 650,
-        });
+        if (onViewOnMap) {
+            onViewOnMap(doc);
+        } else if (map) {
+            map.flyTo({
+                center: [doc.lng, doc.lat],
+                zoom: Math.max(map.getZoom(), 15.5),
+                duration: 650,
+            });
+        }
         onClose();
     };
 

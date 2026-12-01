@@ -44,6 +44,8 @@ export interface BottomNavProps {
     onOpenWikiPinList?: () => void;
     onCancelAddWikiPin?: () => void;
     isPinPlacementMode?: boolean;
+    isYonseiPage?: boolean;
+    onSwitchToMap?: () => void;
     className?: string;
 }
 
@@ -73,6 +75,8 @@ function BottomNavComponent({
                                 onOpenWikiPinList,
                                 onCancelAddWikiPin,
                                 isPinPlacementMode = false,
+                                isYonseiPage = false,
+                                onSwitchToMap,
                                 className = "",
                             }: BottomNavProps) {
     const {map} = useAppMapContext();
@@ -86,12 +90,20 @@ function BottomNavComponent({
     // SSR-safe desktop breakpoint subscription and modal/drawer states
     const isDesktop = useIsDesktop();
     const [isMobileBusListOpen, setIsMobileBusListOpen] = useState(false);
-    const isBusListOpen = isDesktop || isMobileBusListOpen;
+    const isBusListOpen = !isYonseiPage && (isDesktop || isMobileBusListOpen);
     const [isCityModalOpen, setIsCityModalOpen] = useState(false);
     const [isRoutePickerOpen, setIsRoutePickerOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
     const handleToggleBusList = useCallback(() => {
+        if (isYonseiPage) {
+            triggerHaptic("selection");
+            onSwitchToMap?.();
+            if (!isDesktop) {
+                setIsMobileBusListOpen(true);
+            }
+            return;
+        }
         if (isDesktop) {
             return;
         }
@@ -102,7 +114,7 @@ function BottomNavComponent({
             window.dispatchEvent(new CustomEvent("wbus:close-stop-popup"));
             window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
         }
-    }, [isDesktop, isMobileBusListOpen]);
+    }, [isYonseiPage, onSwitchToMap, isDesktop, isMobileBusListOpen]);
 
     // Listen to close/open bus list custom events
     useEffect(() => {
@@ -133,14 +145,17 @@ function BottomNavComponent({
     );
 
     const handleRecenterCity = useCallback(() => {
-        if (!map) return;
         triggerHaptic("light");
+        if (isYonseiPage) {
+            onSwitchToMap?.();
+        }
+        if (!map) return;
         map.flyTo({
             center: [currentCity.lng, currentCity.lat],
             zoom: currentCity.zoom,
             duration: 900,
         });
-    }, [map, currentCity]);
+    }, [isYonseiPage, onSwitchToMap, map, currentCity]);
 
     const isConnecting = !hasFetched || connectionStatus === "connecting";
     const shortCityName = currentCity.name.split("/")[0];
@@ -194,10 +209,14 @@ function BottomNavComponent({
             )}
 
             <div
-                className={`fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1.125rem)] left-1/2 lg:left-[calc(50%+198px)] xl:left-[calc(50%+218px)] -translate-x-1/2 z-50 pointer-events-auto flex flex-col items-center gap-2.5 max-w-[calc(100vw-1rem)] lg:max-w-[calc(100vw-428px)] xl:max-w-[calc(100vw-468px)] sm:w-auto ${className}`}
+                className={`fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1.125rem)] left-1/2 ${
+                    isYonseiPage
+                        ? "max-w-[calc(100vw-1rem)]"
+                        : "lg:left-[calc(50%+198px)] xl:left-[calc(50%+218px)] max-w-[calc(100vw-1rem)] lg:max-w-[calc(100vw-428px)] xl:max-w-[calc(100vw-468px)]"
+                } -translate-x-1/2 z-50 pointer-events-auto flex flex-col items-center gap-2.5 sm:w-auto ${className}`}
             >
                 {/* Floating Region Switch Prompt Pill */}
-                {hasPendingRegion && detectedCity && !isBusListOpen && (
+                {!isYonseiPage && hasPendingRegion && detectedCity && !isBusListOpen && (
                     <div
                         className="flex items-center gap-2 max-w-full pl-3 pr-2 py-1.5 bg-white/92 dark:bg-[#11131a]/92 backdrop-blur-2xl text-slate-900 dark:text-white rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.16)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.6)] border border-black/10 dark:border-white/15 animate-fadeIn select-none"
                         role="status"
@@ -240,13 +259,21 @@ function BottomNavComponent({
                 >
                     <div
                         className="flex w-full items-center gap-0.5 sm:gap-1.5 p-1 sm:p-1.5 px-1.5 sm:px-3 overflow-x-auto scrollbar-hide custom-scrollbar-hidden scroll-smooth touch-pan-x overscroll-x-contain">
-                        {/* Brand Logo & Title (Recenter on Current City) */}
+                        {/* Brand Logo & Title (Switch to Map or Recenter on Current City) */}
                         <button
                             type="button"
                             onClick={handleRecenterCity}
-                            title={UI_TEXT.MAP_VIEW.BOTTOM_NAV.RECENTER_CITY_TITLE(currentCity.name)}
+                            title={
+                                isYonseiPage
+                                    ? UI_TEXT.MAP_VIEW.BOTTOM_NAV.MAP_VIEW_TITLE
+                                    : UI_TEXT.MAP_VIEW.BOTTOM_NAV.RECENTER_CITY_TITLE(currentCity.name)
+                            }
                             className="flex items-center gap-1.5 sm:gap-2 p-0.5 sm:pl-1 sm:pr-1.5 sm:py-0.5 rounded-full hover:bg-black/[0.04] dark:hover:bg-white/[0.08] transition-all select-none shrink-0 cursor-pointer active:scale-95"
-                            aria-label={UI_TEXT.MAP_VIEW.BOTTOM_NAV.RECENTER_CITY_ARIA(APP_CONFIG.NAME, currentCity.name)}
+                            aria-label={
+                                isYonseiPage
+                                    ? UI_TEXT.MAP_VIEW.BOTTOM_NAV.MAP_VIEW_TITLE
+                                    : UI_TEXT.MAP_VIEW.BOTTOM_NAV.RECENTER_CITY_ARIA(APP_CONFIG.NAME, currentCity.name)
+                            }
                         >
                             <div
                                 className="flex items-center justify-center w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-black dark:bg-white text-white dark:text-black shrink-0 shadow-xs"

@@ -5,4 +5,5 @@ export {CacheInfoBanner} from "./ui/CacheInfoBanner";
 export * from "./lib/departureUtils";
 export * from "./lib/hourlyTimetable";
 export * from "./lib/scheduleVariant";
+export * from "./yonseiShuttleSchedule";
 

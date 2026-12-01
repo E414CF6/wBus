@@ -194,5 +194,11 @@ describe("cities entity & nearest city resolution", () => {
                 resolveInitialCity({search: "?cityCode=invalid", pathname: "/", savedCode: "11"}).code
             ).toBe("11");
         });
+
+        it("defaults to Wonju (32020) when ?page=yonsei_mirae is requested without cityCode", () => {
+            expect(
+                resolveInitialCity({search: "?page=yonsei_mirae", pathname: "/", savedCode: "11"}).code
+            ).toBe("32020");
+        });
     });
 });

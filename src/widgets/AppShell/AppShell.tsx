@@ -51,6 +51,9 @@ const WikiPinPlacementOverlay = dynamic(
         ),
     {ssr: false}
 );
+const YonseiTimetableWidget = dynamic(() => import("@widgets/YonseiTimetableWidget"), {
+    ssr: false,
+});
 
 export function AppShell() {
     return <MapAppShell/>;
@@ -58,10 +61,13 @@ export function AppShell() {
 
 function MapAppShell() {
     const {
+        activeTab,
         dayMode,
         setDayMode,
         selectedRoute,
         handleRouteChange,
+        handleSelectMapRoute,
+        handleSwitchToMap,
     } = useAppNavigation();
 
     // Live weekend check for timetable badge
@@ -79,6 +85,13 @@ function MapAppShell() {
     const {map} = useAppMapContext();
     const {settings, updateSettings} = useAppSettings();
     const {storedNickname} = useWikiNickname();
+
+    const isYonseiPage = activeTab === "yonsei";
+
+    const [hasVisitedMap, setHasVisitedMap] = useState<boolean>(() => !isYonseiPage);
+    if (!isYonseiPage && !hasVisitedMap) {
+        setHasVisitedMap(true);
+    }
 
     // Centered floating RouteScheduleModal state (for cities with detailed timetable)
     const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -174,6 +187,7 @@ function MapAppShell() {
 
     const handleStartAddWikiPin = useCallback(() => {
         closeMapPopupsForWiki();
+        handleSwitchToMap();
         setMovingPinTarget(null);
         setEditingPickTarget(null);
         setPendingCreateFormDraft(null);
@@ -188,7 +202,7 @@ function MapAppShell() {
             lat: center?.lat ?? currentCity.lat,
             lng: center?.lng ?? currentCity.lng,
         });
-    }, [closeMapPopupsForWiki, map, currentCity.lat, currentCity.lng, settings.showWikiPins, updateSettings]);
+    }, [closeMapPopupsForWiki, handleSwitchToMap, map, currentCity.lat, currentCity.lng, settings.showWikiPins, updateSettings]);
 
     const handleStartMovePin = useCallback(
         (target: {
@@ -200,6 +214,7 @@ function MapAppShell() {
             lng?: number | null
         }) => {
             closeMapPopupsForWiki();
+            handleSwitchToMap();
             setEditingPickTarget(null);
             setPendingCreateFormDraft(null);
             setIsWikiPinListOpen(false);
@@ -220,12 +235,13 @@ function MapAppShell() {
                 lng: typeof target.lng === "number" ? target.lng : (center?.lng ?? currentCity.lng),
             });
         },
-        [closeMapPopupsForWiki, map, currentCity.lat, currentCity.lng, settings.showWikiPins, updateSettings],
+        [closeMapPopupsForWiki, handleSwitchToMap, map, currentCity.lat, currentCity.lng, settings.showWikiPins, updateSettings],
     );
 
     const handleStartPickLocationInEditor = useCallback(
         (slug: string, draft: WikiFormDraft) => {
             closeMapPopupsForWiki();
+            handleSwitchToMap();
             setMovingPinTarget(null);
             setPendingCreateFormDraft(null);
             setActiveWikiModal(null);
@@ -239,7 +255,7 @@ function MapAppShell() {
                 lng: typeof draft.lng === "number" ? draft.lng : (center?.lng ?? currentCity.lng),
             });
         },
-        [closeMapPopupsForWiki, map, currentCity.lat, currentCity.lng, settings.showWikiPins, updateSettings],
+        [closeMapPopupsForWiki, handleSwitchToMap, map, currentCity.lat, currentCity.lng, settings.showWikiPins, updateSettings],
     );
 
     const handleChangePinColor = useCallback(
@@ -398,9 +414,9 @@ function MapAppShell() {
             if (targetCityCode && targetCityCode !== currentCity.code) {
                 setCity(targetCityCode, {skipFlyTo: true});
             }
-            handleRouteChange(routeNo, targetCityCode || currentCity.code);
+            handleSelectMapRoute(routeNo, targetCityCode || currentCity.code);
         },
-        [currentCity.code, setCity, handleRouteChange]
+        [currentCity.code, setCity, handleSelectMapRoute]
     );
 
     // Allow Escape key to exit wiki pin placement mode
@@ -463,8 +479,32 @@ function MapAppShell() {
         [hasDetailedTimetable, activeRoute, handleRouteChange, currentCity.code]
     );
 
-    // Live telemetry for active map route
-    const liveBusData = useBusSortedList(activeRoute, isRouteDataEnabled, currentCity.code);
+    // Live telemetry for active map route (paused while viewing the Yonsei page)
+    const liveBusData = useBusSortedList(activeRoute, isRouteDataEnabled && !isYonseiPage, currentCity.code);
+
+    const [pendingMapCenter, setPendingMapCenter] = useState<{ lat: number; lng: number } | null>(null);
+    useEffect(() => {
+        if (isYonseiPage || !map || !pendingMapCenter) return;
+        map.flyTo({
+            center: [pendingMapCenter.lng, pendingMapCenter.lat],
+            zoom: Math.max(map.getZoom(), 15.5),
+            duration: 650,
+        });
+        const frameId = requestAnimationFrame(() => setPendingMapCenter(null));
+        return () => cancelAnimationFrame(frameId);
+    }, [isYonseiPage, map, pendingMapCenter]);
+
+    useEffect(() => {
+        if (isYonseiPage || !map) return;
+        const frameId = requestAnimationFrame(() => {
+            try {
+                map.resize();
+            } catch {
+                // Ignore resize errors during unmount
+            }
+        });
+        return () => cancelAnimationFrame(frameId);
+    }, [isYonseiPage, map]);
 
     // Route Variation state scoped per active route (e.g. 30 base route vs via-Sangji)
     const [variantMap, setVariantMap] = useState<Record<string, string | null>>({});
@@ -474,7 +514,7 @@ function MapAppShell() {
     }, [activeRoute]);
 
     useEffect(() => {
-        if (!isCityReady || !hasRouteMap) return;
+        if (!isCityReady || !hasRouteMap || isYonseiPage) return;
         if (!activeRoute || activeRoute === selectedRoute) return;
         if (typeof window !== "undefined") {
             const params = new URLSearchParams(window.location.search);
@@ -487,28 +527,35 @@ function MapAppShell() {
     }, [
         isCityReady,
         hasRouteMap,
+        isYonseiPage,
         activeRoute,
         selectedRoute,
         currentCity.code,
         handleRouteChange,
     ]);
 
-    // Lock root html/body overflow only while MapAppShell is mounted so document routes (/privacy, /terms) can scroll normally.
+    // Lock root html/body overflow only while the interactive full-bleed map view is active.
     useEffect(() => {
         if (typeof document === "undefined") return;
-        document.documentElement.classList.add("wbus-map-lock");
+        document.documentElement.classList.toggle("wbus-map-lock", !isYonseiPage);
         return () => {
             document.documentElement.classList.remove("wbus-map-lock");
         };
-    }, []);
+    }, [isYonseiPage]);
 
     return (
-        <div className="fixed inset-0 w-full h-dvh overflow-hidden bg-slate-50 dark:bg-[#090d16]">
-            {/* 1. Real-time Map View Container (Main View) */}
-            <div className="absolute inset-0 w-full h-full overflow-hidden block">
+        <div
+            className={
+                isYonseiPage
+                    ? "relative min-h-dvh w-full flex flex-col bg-slate-50 dark:bg-[#090d16]"
+                    : "fixed inset-0 w-full h-dvh overflow-hidden bg-slate-50 dark:bg-[#090d16]"
+            }
+        >
+            {/* 1. Real-time Map View Container */}
+            <div className={`absolute inset-0 w-full h-full overflow-hidden ${isYonseiPage ? "hidden" : "block"}`}>
                 <MapRouteHeader
                     selectedRoute={activeRoute}
-                    onSelectRoute={handleRouteChange}
+                    onSelectRoute={handleSelectMapRoute}
                     runningBuses={liveBusData.sortedList}
                     allRoutes={allRoutes}
                     connectionStatus={liveBusData.connectionStatus}
@@ -518,62 +565,84 @@ function MapAppShell() {
                     selectedVariantId={selectedVariantId}
                     onSelectVariant={handleSelectVariant}
                     onOpenScheduleModal={handleOpenSchedule}
-                    enabled={isRouteDataEnabled}
+                    enabled={isRouteDataEnabled && !isYonseiPage}
                 />
 
-                <MapWrapper
-                    isPinPlacementMode={isPinPlacementMode}
-                    onPinPlacementClick={(coords) => setPendingPinCoords(coords)}
-                    onSelectMapPoi={(poi) => {
-                        setPinContextMenu(null);
-                        setSelectedMapPoi(poi);
-                    }}
-                    selectedMapPoi={selectedMapPoi}
-                >
-                    <RouteLayer
-                        routeName={activeRoute}
-                        onRouteChange={handleRouteChange}
-                        onOpenScheduleModal={handleOpenSchedule}
-                        enabled={isRouteDataEnabled}
-                        selectedVariantId={selectedVariantId}
-                        cityCode={currentCity.code}
-                        dayMode={dayMode}
-                        isTodayWeekendOrHoliday={isTodayWeekendOrHoliday}
+                {hasVisitedMap && (
+                    <MapWrapper
                         isPinPlacementMode={isPinPlacementMode}
-                    />
-                    <WikiPinMarker
-                        enabled={settings.showWikiPins}
-                        selectedSlug={activeWikiModal?.slug ?? null}
-                        isPinPlacementMode={isPinPlacementMode}
-                        onSelectWikiPin={(slug) => {
-                            setSelectedMapPoi(null);
+                        onPinPlacementClick={(coords) => setPendingPinCoords(coords)}
+                        onSelectMapPoi={(poi) => {
                             setPinContextMenu(null);
-                            setActiveWikiModal({slug, mode: "read"});
+                            setSelectedMapPoi(poi);
                         }}
-                        onPinContextMenu={(page, position) => {
-                            setSelectedMapPoi(null);
-                            setPinContextMenu({page, position});
-                        }}
-                    />
-                    {pendingPinCoords && (
-                        <WikiPinPlacementOverlay
-                            mode={movingPinTarget || editingPickTarget ? "move" : "create"}
-                            targetTitle={
-                                movingPinTarget?.title ??
-                                (editingPickTarget
-                                    ? editingPickTarget.draft.title || editingPickTarget.slug
-                                    : undefined)
-                            }
-                            pinColor={movingPinTarget?.pinColor ?? editingPickTarget?.draft.pinColor}
-                            isSubmitting={isUpdatingPinMeta}
-                            coords={pendingPinCoords}
-                            onChangeCoords={setPendingPinCoords}
-                            onConfirm={() => void handleConfirmPinLocation()}
-                            onCancel={handleCancelPinPlacement}
+                        selectedMapPoi={selectedMapPoi}
+                    >
+                        <RouteLayer
+                            routeName={activeRoute}
+                            onRouteChange={handleSelectMapRoute}
+                            onOpenScheduleModal={handleOpenSchedule}
+                            enabled={isRouteDataEnabled && !isYonseiPage}
+                            selectedVariantId={selectedVariantId}
+                            cityCode={currentCity.code}
+                            dayMode={dayMode}
+                            isTodayWeekendOrHoliday={isTodayWeekendOrHoliday}
+                            isPinPlacementMode={isPinPlacementMode}
                         />
-                    )}
-                </MapWrapper>
+                        <WikiPinMarker
+                            enabled={settings.showWikiPins}
+                            selectedSlug={activeWikiModal?.slug ?? null}
+                            isPinPlacementMode={isPinPlacementMode}
+                            onSelectWikiPin={(slug) => {
+                                setSelectedMapPoi(null);
+                                setPinContextMenu(null);
+                                setActiveWikiModal({slug, mode: "read"});
+                            }}
+                            onPinContextMenu={(page, position) => {
+                                setSelectedMapPoi(null);
+                                setPinContextMenu({page, position});
+                            }}
+                        />
+                        {pendingPinCoords && (
+                            <WikiPinPlacementOverlay
+                                mode={movingPinTarget || editingPickTarget ? "move" : "create"}
+                                targetTitle={
+                                    movingPinTarget?.title ??
+                                    (editingPickTarget
+                                        ? editingPickTarget.draft.title || editingPickTarget.slug
+                                        : undefined)
+                                }
+                                pinColor={movingPinTarget?.pinColor ?? editingPickTarget?.draft.pinColor}
+                                isSubmitting={isUpdatingPinMeta}
+                                coords={pendingPinCoords}
+                                onChangeCoords={setPendingPinCoords}
+                                onConfirm={() => void handleConfirmPinLocation()}
+                                onCancel={handleCancelPinPlacement}
+                            />
+                        )}
+                    </MapWrapper>
+                )}
             </div>
+
+            {/* 1-b. Hidden Yonsei University Mirae Campus Page (`/?page=yonsei_mirae`) */}
+            {isYonseiPage && (
+                <main
+                    className="relative z-10 w-full min-h-dvh px-3 sm:px-6 lg:px-8 py-6 sm:py-10 pb-28 sm:pb-32 flex flex-col items-center">
+                    <div className="w-full max-w-6xl flex-1 flex flex-col">
+                        <YonseiTimetableWidget
+                            onSelectMapRoute={(routeName) => {
+                                if (currentCity.code !== "32020") {
+                                    setCity("32020", {skipFlyTo: true});
+                                }
+                                handleSelectMapRoute(routeName, "32020");
+                            }}
+                            onGoToMap={() => handleSwitchToMap()}
+                            dayMode={dayMode}
+                            onDayModeChange={setDayMode}
+                        />
+                    </div>
+                </main>
+            )}
 
             {pinActionError && (
                 <div
@@ -635,6 +704,12 @@ function MapAppShell() {
                 onClose={() => setActiveWikiModal(null)}
                 onSelectSlug={(nextSlug) => setActiveWikiModal({slug: nextSlug, mode: "read"})}
                 onSelectRouteOnMap={handleSelectRouteFromWiki}
+                onViewOnMap={(doc) => {
+                    handleSwitchToMap();
+                    if (typeof doc.lat === "number" && typeof doc.lng === "number") {
+                        setPendingMapCenter({lat: doc.lat, lng: doc.lng});
+                    }
+                }}
                 onRequestMovePin={(doc) =>
                     handleStartMovePin({
                         slug: doc.slug,
@@ -722,7 +797,7 @@ function MapAppShell() {
                 isTodayWeekendOrHoliday={isTodayWeekendOrHoliday}
                 allRoutes={allRoutes}
                 selectedRoute={activeRoute}
-                onSelectRoute={handleRouteChange}
+                onSelectRoute={(route) => handleSelectMapRoute(route, currentCity.code)}
                 selectedVariantId={selectedVariantId}
                 onSelectVariant={handleSelectVariant}
                 runningBuses={liveBusData.sortedList}
@@ -741,6 +816,8 @@ function MapAppShell() {
                 }}
                 onCancelAddWikiPin={handleCancelPinPlacement}
                 isPinPlacementMode={isPinPlacementMode}
+                isYonseiPage={isYonseiPage}
+                onSwitchToMap={() => handleSwitchToMap()}
             />
 
             {/* 4. First-Visit Onboarding Modal */}

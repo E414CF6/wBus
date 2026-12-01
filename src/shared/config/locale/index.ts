@@ -27,6 +27,7 @@ import {WIKI_STRINGS} from "./wiki";
 import {MAP_VIEW_STRINGS} from "./mapView";
 import {API_STRINGS} from "./api";
 import {LEGAL_STRINGS} from "./legal";
+import {YONSEI_SHUTTLE_STRINGS, YONSEI_STRINGS} from "./yonsei";
 
 export * from "./appLocale";
 export * from "./common";
@@ -40,6 +41,7 @@ export * from "./wiki";
 export * from "./mapView";
 export * from "./api";
 export * from "./legal";
+export * from "./yonsei";
 
 /**
  * User Interface Text (Korean)
@@ -74,4 +76,6 @@ export const UI_TEXT = {
     MAP_VIEW: MAP_VIEW_STRINGS,
     API: API_STRINGS,
     LEGAL: LEGAL_STRINGS,
+    YONSEI: YONSEI_STRINGS,
+    YONSEI_SHUTTLE: YONSEI_SHUTTLE_STRINGS,
 } as const;
