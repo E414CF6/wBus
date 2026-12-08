@@ -7,6 +7,7 @@ import {Clock, RotateCw} from "lucide-react";
 import {type RouteVariation, type RouteVariationStop, useRouteVariations} from "@entities/route";
 import {type BusRoute, getUpcomingDepartures, resolveActiveScheduleVariant, useSchedule} from "@entities/schedule";
 import {useAppMapContext} from "@shared/context/AppMapContext";
+import {useMapUIActions} from "@shared/context/MapUIContext";
 import {UI_TEXT} from "@shared/config/locale";
 import {getCityFeatures} from "@entities/city";
 import type {DayMode} from "@shared/types/navigation";
@@ -86,7 +87,6 @@ export function resolveTurnaroundStop(
 export interface TimetablePinMarkerProps {
     routeName: string;
     cityCode?: string;
-    onRouteChange?: (routeName: string) => void;
     onOpenScheduleModal?: (docOrSubTab?: string, initialLocation?: "origin" | "dest") => void;
     enabled?: boolean;
     dayMode?: DayMode;
@@ -95,6 +95,117 @@ export interface TimetablePinMarkerProps {
 
 type TerminalRole = "ORIGIN" | "DEST";
 
+interface TerminusPinProps {
+    role: TerminalRole;
+    stop: RouteVariationStop;
+    formattedName: string;
+    nextDeparture: { timeStr: string; waitMins: number } | null;
+    onOpen: (role: TerminalRole) => void;
+}
+
+const TERMINUS_STYLES: Record<TerminalRole, {
+    ring: string;
+    border: string;
+    badgeBg: string;
+    labelText: string;
+    waitText: string;
+    dotBg: string;
+}> = {
+    ORIGIN: {
+        ring: "focus-visible:ring-blue-500",
+        border: "border-blue-500/35 dark:border-blue-400/35",
+        badgeBg: "bg-blue-600",
+        labelText: "text-blue-600 dark:text-blue-400",
+        waitText: "text-blue-600 dark:text-blue-300",
+        dotBg: "bg-blue-600",
+    },
+    DEST: {
+        ring: "focus-visible:ring-amber-500",
+        border: "border-amber-500/35 dark:border-amber-400/35",
+        badgeBg: "bg-amber-500",
+        labelText: "text-amber-600 dark:text-amber-400",
+        waitText: "text-amber-600 dark:text-amber-300",
+        dotBg: "bg-amber-500",
+    },
+};
+
+const TerminusPin: React.FC<TerminusPinProps> = memo(({role, stop, formattedName, nextDeparture, onOpen}) => {
+    const styles = TERMINUS_STYLES[role];
+    const isOrigin = role === "ORIGIN";
+
+    return (
+        <Marker
+            longitude={stop.gpslong}
+            latitude={stop.gpslati}
+            anchor="bottom"
+            style={{zIndex: 26, pointerEvents: "auto", cursor: "pointer"}}
+            onClick={(e) => {
+                e.originalEvent?.stopPropagation();
+                onOpen(role);
+            }}
+        >
+            <div
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onOpen(role);
+                    }
+                }}
+                className={`relative flex flex-col items-center select-none group transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${styles.ring} rounded-full`}
+                title={isOrigin ? UI_TEXT.TIMETABLE.PIN_ORIGIN_TITLE(stop.nodenm) : UI_TEXT.TIMETABLE.PIN_DEST_TITLE(stop.nodenm)}
+            >
+                <span className="sr-only"> ({stop.nodenm})</span>
+                {/* Pin Pill Label */}
+                <div
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full shadow-lg border backdrop-blur-xl bg-white/94 dark:bg-slate-900/94 text-slate-900 dark:text-slate-50 ${styles.border} shadow-slate-900/12 dark:shadow-black/50 ring-1 ring-black/5 dark:ring-white/10`}
+                >
+                    <div
+                        className={`flex items-center justify-center w-5 h-5 rounded-full ${styles.badgeBg} text-white shrink-0 shadow-2xs`}
+                    >
+                        {isOrigin ? (
+                            <Clock className="w-2.5 h-2.5 stroke-[2.5]"/>
+                        ) : (
+                            <RotateCw className="w-2.5 h-2.5 stroke-[2.5]"/>
+                        )}
+                    </div>
+                    <div className="flex flex-col text-left leading-tight">
+                        <span className={`text-[9px] uppercase font-extrabold tracking-wider ${styles.labelText}`}>
+                            {isOrigin ? UI_TEXT.TIMETABLE.PIN_ORIGIN_LABEL : UI_TEXT.TIMETABLE.PIN_DEST_LABEL}
+                        </span>
+                        <span className="font-extrabold text-[11px] max-w-[110px] truncate text-slate-900 dark:text-white">
+                            {formattedName}
+                        </span>
+                    </div>
+                    {nextDeparture && (
+                        <div className="ml-1 pl-1.5 border-l border-slate-200 dark:border-white/15 flex flex-col items-end leading-none">
+                            <span className="font-mono font-black text-[11px] text-slate-900 dark:text-white">
+                                {nextDeparture.timeStr}
+                            </span>
+                            <span className={`text-[9px] font-bold ${styles.waitText}`}>
+                                {nextDeparture.waitMins <= 0
+                                    ? UI_TEXT.BUS_ITEM.DEPARTING_SOON
+                                    : UI_TEXT.TIME.WAIT_MINUTES_AFTER(nextDeparture.waitMins)}
+                            </span>
+                        </div>
+                    )}
+                </div>
+
+                {/* Downward Pointer Triangle */}
+                <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[6px] border-l-transparent border-r-transparent border-t-white/95 dark:border-t-slate-900/95 -mt-px"/>
+
+                {/* Ground Beacon Dot */}
+                <div className="relative flex items-center justify-center w-2.5 h-2.5 -mt-0.5">
+                    <span className={`relative inline-flex rounded-full h-2 w-2 border-[1.5px] border-white dark:border-slate-950 shadow-xs ${styles.dotBg}`}/>
+                </div>
+            </div>
+        </Marker>
+    );
+});
+TerminusPin.displayName = "TerminusPin";
+
 // ----------------------------------------------------------------------
 // Component
 // ----------------------------------------------------------------------
@@ -102,13 +213,13 @@ type TerminalRole = "ORIGIN" | "DEST";
 export const TimetablePinMarker = memo(function TimetablePinMarker({
                                                                        routeName,
                                                                        cityCode = "32020",
-                                                                       onRouteChange: _onRouteChange,
                                                                        onOpenScheduleModal,
                                                                        enabled = true,
                                                                        dayMode = "AUTO",
                                                                        isTodayWeekendOrHoliday,
                                                                    }: TimetablePinMarkerProps) {
     const {map} = useAppMapContext();
+    const {closeStopPopups} = useMapUIActions();
     const {hasDetailedTimetable} = getCityFeatures(cityCode);
 
     // 1. Fetch Route Variations (stops & turning points)
@@ -132,25 +243,14 @@ export const TimetablePinMarker = memo(function TimetablePinMarker({
         return () => clearInterval(timer);
     }, []);
 
-    // Active Day Mode selection for timetable (평일 vs 주말/공휴일 등)
-    const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
-    const [prevSelectionKey, setPrevSelectionKey] = useState(() => `${dayMode}_${routeName}`);
-
-    // Reset variant selection during render when dayMode or routeName changes
-    const currentSelectionKey = `${dayMode}_${routeName}`;
-    if (prevSelectionKey !== currentSelectionKey) {
-        setPrevSelectionKey(currentSelectionKey);
-        setSelectedVariantId(null);
-    }
-
     const activeSchedule: BusRoute | null = useMemo(() => {
         return resolveActiveScheduleVariant(
             routeSchedules,
-            selectedVariantId,
+            null,
             dayMode,
             isTodayWeekendOrHoliday
         );
-    }, [routeSchedules, selectedVariantId, dayMode, isTodayWeekendOrHoliday]);
+    }, [routeSchedules, dayMode, isTodayWeekendOrHoliday]);
 
     // 3. Resolve Origin Stop & Turnaround Stop
     const originStop: RouteVariationStop | null = useMemo(() => {
@@ -180,10 +280,7 @@ export const TimetablePinMarker = memo(function TimetablePinMarker({
         (targetRole: TerminalRole) => {
             const targetStop = targetRole === "ORIGIN" ? originStop : turningStop;
 
-            if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("wbus:close-stop-popup"));
-                window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
-            }
+            closeStopPopups();
             if (map && targetStop && targetStop.gpslati && targetStop.gpslong) {
                 map.flyTo({
                     center: [targetStop.gpslong, targetStop.gpslati],
@@ -195,7 +292,7 @@ export const TimetablePinMarker = memo(function TimetablePinMarker({
             const initialLoc: "origin" | "dest" = targetRole === "ORIGIN" ? "origin" : "dest";
             onOpenScheduleModal?.(`route:${routeName}:${initialLoc}`, initialLoc);
         },
-        [map, originStop, turningStop, onOpenScheduleModal, routeName]
+        [closeStopPopups, map, originStop, turningStop, onOpenScheduleModal, routeName]
     );
 
     const isSameLocation = Boolean(
@@ -244,143 +341,23 @@ export const TimetablePinMarker = memo(function TimetablePinMarker({
     return (
         <>
             {/* 1. Origin Terminus Timetable Pin (기점 시간표 핀) */}
-            <Marker
-                longitude={originStop.gpslong}
-                latitude={originStop.gpslati}
-                anchor="bottom"
-                style={{zIndex: 26, pointerEvents: "auto", cursor: "pointer"}}
-                onClick={(e) => {
-                    e.originalEvent?.stopPropagation();
-                    handleOpenPinSchedule("ORIGIN");
-                }}
-            >
-                <div
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleOpenPinSchedule("ORIGIN");
-                        }
-                    }}
-                    className="relative flex flex-col items-center select-none group transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-full"
-                    title={UI_TEXT.TIMETABLE.PIN_ORIGIN_TITLE(originStop.nodenm)}
-                >
-                    <span className="sr-only"> ({originStop.nodenm})</span>
-                    {/* Pin Pill Label */}
-                    <div
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full shadow-lg border backdrop-blur-xl bg-white/94 dark:bg-slate-900/94 text-slate-900 dark:text-slate-50 border-blue-500/35 dark:border-blue-400/35 shadow-slate-900/12 dark:shadow-black/50 ring-1 ring-black/5 dark:ring-white/10">
-                        <div
-                            className="flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white shrink-0 shadow-2xs">
-                            <Clock className="w-2.5 h-2.5 stroke-[2.5]"/>
-                        </div>
-                        <div className="flex flex-col text-left leading-tight">
-                            <span
-                                className="text-[9px] uppercase font-extrabold tracking-wider text-blue-600 dark:text-blue-400">
-                                {UI_TEXT.TIMETABLE.PIN_ORIGIN_LABEL}
-                            </span>
-                            <span
-                                className="font-extrabold text-[11px] max-w-[110px] truncate text-slate-900 dark:text-white">
-                                {formattedOriginName}
-                            </span>
-                        </div>
-                        {originDepartures.nextDeparture && (
-                            <div
-                                className="ml-1 pl-1.5 border-l border-slate-200 dark:border-white/15 flex flex-col items-end leading-none">
-                                <span className="font-mono font-black text-[11px] text-slate-900 dark:text-white">
-                                    {originDepartures.nextDeparture.timeStr}
-                                </span>
-                                <span className="text-[9px] font-bold text-blue-600 dark:text-blue-300">
-                                    {originDepartures.nextDeparture.waitMins <= 0
-                                        ? UI_TEXT.BUS_ITEM.DEPARTING_SOON
-                                        : UI_TEXT.TIME.WAIT_MINUTES_AFTER(originDepartures.nextDeparture.waitMins)}
-                                </span>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Downward Pointer Triangle */}
-                    <div
-                        className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[6px] border-l-transparent border-r-transparent border-t-white/95 dark:border-t-slate-900/95 -mt-px"/>
-
-                    {/* Ground Beacon Dot */}
-                    <div className="relative flex items-center justify-center w-2.5 h-2.5 -mt-0.5">
-                        <span
-                            className="relative inline-flex rounded-full h-2 w-2 border-[1.5px] border-white dark:border-slate-950 shadow-xs bg-blue-600"/>
-                    </div>
-                </div>
-            </Marker>
+            <TerminusPin
+                role="ORIGIN"
+                stop={originStop}
+                formattedName={formattedOriginName}
+                nextDeparture={originDepartures.nextDeparture}
+                onOpen={handleOpenPinSchedule}
+            />
 
             {/* 2. Turnaround Terminus Timetable Pin (회차지 시간표 핀) */}
             {turningStop && !isSameLocation && (
-                <Marker
-                    longitude={turningStop.gpslong}
-                    latitude={turningStop.gpslati}
-                    anchor="bottom"
-                    style={{zIndex: 26, pointerEvents: "auto", cursor: "pointer"}}
-                    onClick={(e) => {
-                        e.originalEvent?.stopPropagation();
-                        handleOpenPinSchedule("DEST");
-                    }}
-                >
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleOpenPinSchedule("DEST");
-                            }
-                        }}
-                        className="relative flex flex-col items-center select-none group transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-full"
-                        title={UI_TEXT.TIMETABLE.PIN_DEST_TITLE(turningStop.nodenm)}
-                    >
-                        <span className="sr-only"> ({turningStop.nodenm})</span>
-                        {/* Pin Pill Label */}
-                        <div
-                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full shadow-lg border backdrop-blur-xl bg-white/94 dark:bg-slate-900/94 text-slate-900 dark:text-slate-50 border-amber-500/35 dark:border-amber-400/35 shadow-slate-900/12 dark:shadow-black/50 ring-1 ring-black/5 dark:ring-white/10">
-                            <div
-                                className="flex items-center justify-center w-5 h-5 rounded-full bg-amber-500 text-white shrink-0 shadow-2xs">
-                                <RotateCw className="w-2.5 h-2.5 stroke-[2.5]"/>
-                            </div>
-                            <div className="flex flex-col text-left leading-tight">
-                                <span
-                                    className="text-[9px] uppercase font-extrabold tracking-wider text-amber-600 dark:text-amber-400">
-                                    {UI_TEXT.TIMETABLE.PIN_DEST_LABEL}
-                                </span>
-                                <span
-                                    className="font-extrabold text-[11px] max-w-[110px] truncate text-slate-900 dark:text-white">
-                                    {formattedTurningName}
-                                </span>
-                            </div>
-                            {destDepartures.nextDeparture && (
-                                <div
-                                    className="ml-1 pl-1.5 border-l border-slate-200 dark:border-white/15 flex flex-col items-end leading-none">
-                                    <span className="font-mono font-black text-[11px] text-slate-900 dark:text-white">
-                                        {destDepartures.nextDeparture.timeStr}
-                                    </span>
-                                    <span className="text-[9px] font-bold text-amber-600 dark:text-amber-300">
-                                        {destDepartures.nextDeparture.waitMins <= 0
-                                            ? UI_TEXT.BUS_ITEM.DEPARTING_SOON
-                                            : UI_TEXT.TIME.WAIT_MINUTES_AFTER(destDepartures.nextDeparture.waitMins)}
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Downward Pointer Triangle */}
-                        <div
-                            className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[6px] border-l-transparent border-r-transparent border-t-white/95 dark:border-t-slate-900/95 -mt-px"/>
-
-                        {/* Ground Beacon Dot */}
-                        <div className="relative flex items-center justify-center w-2.5 h-2.5 -mt-0.5">
-                            <span
-                                className="relative inline-flex rounded-full h-2 w-2 border-[1.5px] border-white dark:border-slate-950 shadow-xs bg-amber-500"/>
-                        </div>
-                    </div>
-                </Marker>
+                <TerminusPin
+                    role="DEST"
+                    stop={turningStop}
+                    formattedName={formattedTurningName}
+                    nextDeparture={destDepartures.nextDeparture}
+                    onOpen={handleOpenPinSchedule}
+                />
             )}
         </>
     );

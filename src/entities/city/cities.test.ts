@@ -5,6 +5,7 @@ import {
     findNearestCity,
     findNearestCityWithDistance,
     getCityByCode,
+    MAJOR_CITY_PRIORITY_CODES,
     NATIONWIDE_CITIES,
     resolveCityRegion,
     resolveInitialCity,
@@ -150,6 +151,29 @@ describe("cities entity & nearest city resolution", () => {
             expect(seoulIdx).toBeLessThan(suwonIdx);
             expect(suwonIdx).toBeLessThan(hoengseongIdx);
         });
+
+        it("ensures every code in MAJOR_CITY_PRIORITY_CODES is unique and exists in NATIONWIDE_CITIES", () => {
+            const validCodes = new Set(NATIONWIDE_CITIES.map((c) => c.code));
+            const uniquePriorityCodes = new Set(MAJOR_CITY_PRIORITY_CODES);
+
+            expect(uniquePriorityCodes.size).toBe(MAJOR_CITY_PRIORITY_CODES.length);
+            for (const code of MAJOR_CITY_PRIORITY_CODES) {
+                expect(validCodes.has(code)).toBe(true);
+            }
+
+            // Regression checks for previously mistyped/swapped priority codes
+            expect(MAJOR_CITY_PRIORITY_CODES).toContain("36060"); // 광양시
+            expect(MAJOR_CITY_PRIORITY_CODES).toContain("38060"); // 사천시
+            expect(MAJOR_CITY_PRIORITY_CODES.indexOf("37050")).toBeLessThan(
+                MAJOR_CITY_PRIORITY_CODES.indexOf("37040")
+            ); // 구미시 before 안동시
+            expect(MAJOR_CITY_PRIORITY_CODES.indexOf("37100")).toBeLessThan(
+                MAJOR_CITY_PRIORITY_CODES.indexOf("37090")
+            ); // 경산시 before 문경시
+            expect(MAJOR_CITY_PRIORITY_CODES.indexOf("37080")).toBeLessThan(
+                MAJOR_CITY_PRIORITY_CODES.indexOf("37070")
+            ); // 상주시 before 영천시
+        });
     });
 
     describe("resolveCityRegion", () => {
@@ -180,7 +204,6 @@ describe("cities entity & nearest city resolution", () => {
         it("keeps query cityCode 32020 even when localStorage saved another city", () => {
             const resolved = resolveInitialCity({
                 search: "?cityCode=32020&route=30",
-                pathname: "/",
                 savedCode: "11",
             });
             expect(resolved.code).toBe("32020");
@@ -188,16 +211,16 @@ describe("cities entity & nearest city resolution", () => {
 
         it("falls back to saved city when query city is missing or invalid", () => {
             expect(
-                resolveInitialCity({search: "", pathname: "/", savedCode: "11"}).code
+                resolveInitialCity({search: "", savedCode: "11"}).code
             ).toBe("11");
             expect(
-                resolveInitialCity({search: "?cityCode=invalid", pathname: "/", savedCode: "11"}).code
+                resolveInitialCity({search: "?cityCode=invalid", savedCode: "11"}).code
             ).toBe("11");
         });
 
         it("defaults to Wonju (32020) when ?page=yonsei_mirae is requested without cityCode", () => {
             expect(
-                resolveInitialCity({search: "?page=yonsei_mirae", pathname: "/", savedCode: "11"}).code
+                resolveInitialCity({search: "?page=yonsei_mirae", savedCode: "11"}).code
             ).toBe("32020");
         });
     });

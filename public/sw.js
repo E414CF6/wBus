@@ -1,7 +1,7 @@
-// wBus Lightweight Offline & Static Asset Service Worker (v7)
-const CACHE_NAME = "wbus-v7";
+// wBus Lightweight Offline & Static Asset Service Worker (v8)
+const CACHE_NAME = "wbus-v8";
 
-const PRECACHE_ASSETS = ["/favicon.ico", "/apple-touch-icon.png", "/workers/maplibre-gl-worker.mjs", "/styles/liberty.json", "/styles/darker.json", "/schedule.json",];
+const PRECACHE_ASSETS = ["/favicon.ico", "/apple-touch-icon.png", "/workers/maplibre-gl-worker.mjs", "/styles/liberty.json", "/styles/darker.json"];
 
 self.addEventListener("install", (event) => {
     event.waitUntil(caches.open(CACHE_NAME).then((cache) => {
@@ -25,8 +25,8 @@ self.addEventListener("fetch", (event) => {
     const {request} = event;
     const url = new URL(request.url);
 
-    // 1. Skip non-GET, non-HTTP, and local development servers
-    if (request.method !== "GET" || !url.protocol.startsWith("http") || url.hostname === "localhost" || url.hostname === "127.0.0.1") {
+    // 1. Skip non-GET, non-HTTP, cross-origin, and local development servers
+    if (request.method !== "GET" || !url.protocol.startsWith("http") || url.origin !== self.location.origin || url.hostname === "localhost" || url.hostname === "127.0.0.1") {
         return;
     }
 
@@ -35,7 +35,7 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
-    // 3. Static public assets (map workers, map styles, icons, fonts, schedule): Stale-While-Revalidate
+    // 3. Static public assets (map workers, map styles, icons, fonts): Stale-While-Revalidate
     const isStaticAsset = url.pathname.startsWith("/workers/") || url.pathname.startsWith("/styles/") || url.pathname.endsWith(".json") || url.pathname.endsWith(".png") || url.pathname.endsWith(".ico") || url.pathname.endsWith(".woff2");
 
     if (isStaticAsset) {

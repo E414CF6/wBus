@@ -5,7 +5,7 @@ import type {Coordinate, GeoPolyline} from "@entities/route/types";
 
 import {CacheManager} from "@shared/cache/CacheManager";
 import {STORAGE_KEYS} from "@shared/config/env";
-import {isFiniteNumber, snapPointToPolyline} from "@shared/utils/geo";
+import {getApproxDistanceMeters, isFiniteNumber, snapPointToPolyline} from "@shared/utils/geo";
 import {findTurningDirection, smoothPolylineSpline} from "./polylineChunker";
 
 import {clearSegmentedGeoJsonCache} from "./polylineSegmentation";
@@ -242,9 +242,7 @@ async function fetchRoutePolyline(routeId: string, cityCode?: string): Promise<P
                 if (lng < minLng) minLng = lng;
                 if (lng > maxLng) maxLng = lng;
             }
-            const dLat = maxLat - minLat;
-            const dLng = maxLng - minLng;
-            return Math.sqrt(dLat * dLat + dLng * dLng) * 111000;
+            return getApproxDistanceMeters([minLat, minLng], [maxLat, maxLng]);
         };
 
         const buildPolylineFromStops = (dirStops: typeof rawData.stops): Coordinate[] => {

@@ -1,5 +1,6 @@
 import React from "react";
 import {Search, Star, X} from "lucide-react";
+import type {RouteColorConfig} from "@entities/route/routeColor";
 import type {RouteVariation, RouteVariationStop} from "@entities/route/types";
 import {UI_TEXT} from "@shared/config/locale";
 import type {DirectionFilter} from "../hooks/useStopSearchFilter";
@@ -17,11 +18,7 @@ interface BusDrawerFilterBarProps {
     stopSearchQuery: string;
     onSearchQueryChange: (q: string) => void;
     turningStop?: RouteVariationStop | null;
-    metaThemeMainColor?: string;
-    metaThemeBadgeBg?: string;
-    metaThemeBg?: string;
-    metaThemeText?: string;
-    metaThemeBorder?: string;
+    colorTheme?: RouteColorConfig;
 }
 
 export const BusDrawerFilterBar: React.FC<BusDrawerFilterBarProps> = ({
@@ -37,18 +34,18 @@ export const BusDrawerFilterBar: React.FC<BusDrawerFilterBarProps> = ({
                                                                           stopSearchQuery,
                                                                           onSearchQueryChange,
                                                                           turningStop,
-                                                                          metaThemeMainColor: _metaThemeMainColor = "#2563eb",
-                                                                          metaThemeBadgeBg = "bg-blue-500/15 dark:bg-blue-500/25",
-                                                                          metaThemeBg = "bg-blue-600",
-                                                                          metaThemeText = "text-blue-700 dark:text-blue-300",
-                                                                          metaThemeBorder = "border-blue-500/30",
+                                                                          colorTheme,
                                                                       }) => {
+    const metaThemeBadgeBg = colorTheme?.badgeBg ?? "bg-blue-500/15 dark:bg-blue-500/25";
+    const metaThemeBg = colorTheme?.bg ?? "bg-blue-600";
+    const metaThemeText = colorTheme?.text ?? "text-blue-700 dark:text-blue-300";
+    const metaThemeBorder = colorTheme?.border ?? "border-blue-500/30";
     return (
         <>
             {/* 1. Variation Selector (if route has multiple variations) */}
             {effectiveVariations.length > 1 && (
                 <div
-                    className="flex items-center gap-1.5 px-4 pb-1.5 text-xs shrink-0 overflow-x-auto custom-scrollbar-hidden"
+                    className="flex items-center gap-1.5 px-4 pb-1.5 text-xs shrink-0 overflow-x-auto no-scrollbar"
                     role="tablist"
                     aria-label={UI_TEXT.MAP_VIEW.BUS_DRAWER.VARIANT_TABLIST_ARIA}
                 >
@@ -97,7 +94,7 @@ export const BusDrawerFilterBar: React.FC<BusDrawerFilterBarProps> = ({
             {(hasDirections || favoriteStopsCountInRoute > 0 || stopCount > 5) && (
                 <div className="flex flex-col gap-1.5 px-4 pb-2 shrink-0">
                     {(hasDirections || favoriteStopsCountInRoute > 0) && (
-                        <div className="flex items-center gap-1.5 text-xs overflow-x-auto custom-scrollbar-hidden">
+                        <div className="flex items-center gap-1.5 text-xs overflow-x-auto no-scrollbar">
                             <button
                                 type="button"
                                 onClick={() => onDirectionFilterChange("all")}

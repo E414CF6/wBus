@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {extractChoseong, getChoseongChar, isChoseongChar, isPureChoseongQuery, matchesHangul,} from "./hangul";
+import {extractChoseong, getChoseongChar, isChoseongChar, matchesHangul,} from "./hangul";
 
 describe("hangul utility", () => {
     describe("isChoseongChar", () => {
@@ -15,20 +15,6 @@ describe("hangul utility", () => {
             expect(isChoseongChar("a")).toBe(false);
             expect(isChoseongChar("1")).toBe(false);
             expect(isChoseongChar("ㅏ")).toBe(false); // vowel
-        });
-    });
-
-    describe("isPureChoseongQuery", () => {
-        it("returns true for queries consisting solely of consonants and numbers", () => {
-            expect(isPureChoseongQuery("ㅇㅈ")).toBe(true);
-            expect(isPureChoseongQuery("30 ㅂ")).toBe(true);
-            expect(isPureChoseongQuery("ㄱㅎ")).toBe(true);
-        });
-
-        it("returns false when containing syllables or English letters", () => {
-            expect(isPureChoseongQuery("원주")).toBe(false);
-            expect(isPureChoseongQuery("bus")).toBe(false);
-            expect(isPureChoseongQuery("")).toBe(false);
         });
     });
 

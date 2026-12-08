@@ -1,5 +1,6 @@
 import React from "react";
 import {Bus, RefreshCw, X} from "lucide-react";
+import type {RouteColorConfig} from "@entities/route/routeColor";
 import {UI_TEXT} from "@shared/config/locale";
 
 interface BusDrawerHeaderProps {
@@ -10,10 +11,7 @@ interface BusDrawerHeaderProps {
     timeAgo: string;
     isRefreshing: boolean;
     hasBottomSplit: boolean;
-    metaThemeMainColor?: string;
-    metaThemeBg?: string;
-    metaThemeText?: string;
-    metaThemeShadow?: string;
+    colorTheme?: RouteColorConfig;
     onRefresh: () => void;
     onClose: () => void;
 }
@@ -26,13 +24,13 @@ export const BusDrawerHeader: React.FC<BusDrawerHeaderProps> = ({
                                                                     timeAgo,
                                                                     isRefreshing,
                                                                     hasBottomSplit,
-                                                                    metaThemeMainColor: _metaThemeMainColor = "#2563eb",
-                                                                    metaThemeBg = "bg-blue-600 dark:bg-blue-500",
-                                                                    metaThemeText = "text-blue-600 dark:text-blue-400",
-                                                                    metaThemeShadow = "shadow-blue-600/25",
+                                                                    colorTheme,
                                                                     onRefresh,
                                                                     onClose,
                                                                 }) => {
+    const metaThemeBg = colorTheme?.bg ?? "bg-blue-600 dark:bg-blue-500";
+    const metaThemeText = colorTheme?.text ?? "text-blue-600 dark:text-blue-400";
+    const metaThemeShadow = colorTheme?.shadow ?? "shadow-blue-600/25";
     return (
         <div className="flex items-center justify-between px-4 sm:px-5 pt-2 pb-2.5 lg:pt-4 lg:pb-3 shrink-0">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">

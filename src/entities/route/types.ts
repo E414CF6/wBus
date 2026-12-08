@@ -1,7 +1,7 @@
-// Re-export Coordinate from shared geo utils (the canonical definition)
-export type Coordinate = [number, number];
+import type {BusStop, GeoPolyline} from "@shared/types/transit";
 
-import type {BusStop} from "@entities/station/types";
+export type {Coordinate} from "@shared/utils/geo";
+export type {GeoPolyline};
 
 // Route Info
 
@@ -33,31 +33,6 @@ export interface RouteVariation {
     stops: RouteVariationStop[];
     stopCount: number;
     turningStop: RouteVariationStop | null;
-}
-
-// GeoJSON
-
-export interface GeoPolyline {
-    route_id: string;
-    route_no: string;
-    stops: {
-        id: string;
-        name: string;
-        ord: number;
-        ud: number;
-        lat?: number;
-        lon?: number;
-        nodeno?: string | number;
-    }[];
-    up_polyline: [number, number][]; // Pre-assembled [lng, lat] coordinates
-    down_polyline: [number, number][]; // Pre-assembled [lng, lat] coordinates
-    total_dist: number;
-    total_time?: number;
-    source_ver?: string;
-    stops_hash?: string;
-    bbox?: [number, number, number, number];
-    stops_count?: number;
-    is_fallback?: boolean;
 }
 
 // Direction

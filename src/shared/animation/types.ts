@@ -8,6 +8,10 @@ export interface AnimatedPositionState {
 }
 
 export interface UseAnimatedPositionOptions {
+    /**
+     * Smooth animation duration scale in ms (default: 4000).
+     * Pass `0` (or <= 0) to disable interpolation/dead-reckoning and snap immediately.
+     */
     duration?: number;
     polyline?: Coordinate[];
     snapToPolyline?: boolean;
@@ -17,6 +21,7 @@ export interface UseAnimatedPositionOptions {
     markerRef?: React.RefObject<Marker | null>;
     /** Optional 60fps frame callback for rotating a separate directional element while keeping badge upright. */
     onDirectAngle?: (angle: number) => void;
+    /** Live polling interval in ms; adapts stationary confirmation and dead-reckoning cruise windows. */
     pollingIntervalMs?: number;
     dataDelayMs?: number;
     /** Polyline coordinate indices where bus stops are located. */

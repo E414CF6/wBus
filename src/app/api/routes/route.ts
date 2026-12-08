@@ -1,8 +1,8 @@
 import {type NextRequest, NextResponse} from "next/server";
-import {getCachedCityRoutes} from "@entities/bus";
+import {getCachedCityRoutes} from "@entities/bus/server";
 import {filterRoutesByCity} from "@entities/city";
 import {ApiValidators} from "@shared/api";
-import {invalidateCacheByPrefix} from "@shared/cache";
+import {invalidateCacheByPrefix} from "@shared/cache/server";
 
 export const dynamic = "force-dynamic";
 

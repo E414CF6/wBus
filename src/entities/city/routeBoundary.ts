@@ -5,9 +5,19 @@
  * Centralizing the filtering logic here avoids repeating prefix checks across 11+ modules.
  */
 
+export const SEOUL_CITY_CODE = "11";
 export const WONJU_CITY_CODE = "32020";
 export const HOENGSEONG_CITY_CODE = "32320";
 export const HOENGSEONG_ROUTE_PREFIX = "WJB258";
+export const WONJU_DEFAULT_ROUTES = ["30", "34", "34-1"] as const;
+
+/**
+ * Resolves the TAGO API cityCode for querying MOLIT endpoints.
+ * Hoengseong ("32320") routes are served under Wonju ("32020") in MOLIT TAGO.
+ */
+export function resolveTagoCityCode(cityCode: string): string {
+    return cityCode === HOENGSEONG_CITY_CODE ? WONJU_CITY_CODE : cityCode;
+}
 
 export function isRouteAllowedInCity(cityCode: string, routeId: string): boolean {
     if (!routeId) return false;

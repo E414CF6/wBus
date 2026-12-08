@@ -4,31 +4,17 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {APP_CONFIG, getRecentRoutesStorageKey, MAP_SETTINGS, STORAGE_KEYS} from "@shared/config/env";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
+import {buildMapUrl} from "@shared/utils/navigationUrl";
 import {useCityContext} from "@entities/city";
-import type {DayMode} from "@shared/types/navigation";
+import {
+    loadRecentRoutesFromStorage,
+    RECENT_ROUTES_SYNC_EVENT,
+    updateRecentRoutesList,
+} from "@entities/route/useRouteStorage";
 
 export type AppViewTab = "yonsei" | "map";
 
 export const YONSEI_PAGE_QUERY = "yonsei_mirae";
-
-export function buildMapUrl(
-    route: string | null | undefined,
-    cityCode?: string,
-    wikiSlug?: string | null
-): string {
-    const params = new URLSearchParams();
-    if (cityCode) {
-        params.set("cityCode", cityCode);
-    }
-    if (route !== null && route !== undefined && route !== "") {
-        params.set("route", route);
-    }
-    if (wikiSlug && wikiSlug.trim()) {
-        params.set("wiki", wikiSlug.trim());
-    }
-    const qs = params.toString();
-    return qs ? `/?${qs}` : "/";
-}
 
 /**
  * Resolves the active view tab from URL query parameters.
@@ -38,7 +24,6 @@ export function resolveInitialViewTab({
                                           search,
                                       }: {
     search?: URLSearchParams | string | null;
-    cityCode?: string | null;
 }): AppViewTab {
     const params =
         typeof search === "string"
@@ -53,12 +38,7 @@ export function useAppNavigation() {
     const currentCityCode = currentCity.code;
 
     const {settings} = useAppSettings();
-    const [dayMode, setDayMode] = useState<DayMode>(settings.defaultDayMode);
-    const [prevDefaultDayMode, setPrevDefaultDayMode] = useState<DayMode>(settings.defaultDayMode);
-    if (settings.defaultDayMode !== prevDefaultDayMode) {
-        setPrevDefaultDayMode(settings.defaultDayMode);
-        setDayMode(settings.defaultDayMode);
-    }
+    const dayMode = settings.defaultDayMode;
 
     const [activeTab, setActiveTab] = useState<AppViewTab>(() =>
         resolveInitialViewTab({search: searchParams})
@@ -144,14 +124,12 @@ export function useAppNavigation() {
             try {
                 localStorage.setItem(STORAGE_KEYS.ROUTE_ID, route);
                 const recentKey = getRecentRoutesStorageKey(targetCityCode);
-                const savedRecent = localStorage.getItem(recentKey);
-                const recents: string[] = savedRecent ? JSON.parse(savedRecent) : [];
-                const filtered = recents.filter((r) => r !== route);
-                filtered.unshift(route);
-                localStorage.setItem(
-                    recentKey,
-                    JSON.stringify(filtered.slice(0, 10))
-                );
+                const currentRecents = loadRecentRoutesFromStorage(recentKey);
+                const nextRecents = updateRecentRoutesList(currentRecents, route);
+                localStorage.setItem(recentKey, JSON.stringify(nextRecents));
+                if (typeof window !== "undefined") {
+                    window.dispatchEvent(new CustomEvent(RECENT_ROUTES_SYNC_EVENT));
+                }
             } catch {
                 // Ignore
             }
@@ -190,9 +168,7 @@ export function useAppNavigation() {
     return {
         activeTab,
         dayMode,
-        setDayMode,
         selectedRoute,
-        setSelectedRoute,
         handleRouteChange,
         handleSelectMapRoute,
         handleSwitchToMap,

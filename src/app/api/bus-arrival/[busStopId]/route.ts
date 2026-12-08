@@ -1,5 +1,5 @@
 import {ApiValidators, createApiHandler} from "@shared/api";
-import {fetchBusArrivals, type RawBusArrival} from "@entities/bus";
+import {fetchBusArrivals, type RawBusArrival} from "@entities/bus/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +12,12 @@ const LIVE_CACHE_OPTIONS = {
 
 export const GET = createApiHandler<RawBusArrival[]>({
     paramKey: "busStopId",
-    cacheKey: (id, req) => {
-        const cityCode = ApiValidators.resolveCityCode(req ? new URL(req.url).searchParams.get("cityCode") : null);
+    cacheKey: (id, ctx) => {
+        const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return `arrival:${cityCode}:${id}`;
     },
-    fetcher: (id, req) => {
-        const cityCode = ApiValidators.resolveCityCode(req ? new URL(req.url).searchParams.get("cityCode") : null);
+    fetcher: (id, ctx) => {
+        const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return fetchBusArrivals(id, cityCode);
     },
     ttl: 3,

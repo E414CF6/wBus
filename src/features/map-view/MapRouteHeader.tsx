@@ -1,6 +1,6 @@
 "use client";
 
-import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {AlertTriangle, ChevronDown, GitFork} from "lucide-react";
 
 import {getRouteMeta} from "@entities/route/routeMetadata";
@@ -9,8 +9,10 @@ import {useFavoriteStops} from "@entities/station/hooks";
 import type {FavoriteStop} from "@entities/station/types";
 import {getNextDeparture, useSchedule} from "@entities/schedule";
 import {useAppMapContext} from "@shared/context/AppMapContext";
+import {useMapUIActions} from "@shared/context/MapUIContext";
 import {useRecentRoutes, useRouteBookmarks, useRouteVariations} from "@entities/route";
 import {MarqueeText} from "@shared/ui/MarqueeText";
+import {useIsClient} from "@shared/ui/useIsClient";
 import {UI_TEXT} from "@shared/config/locale";
 
 import type {BusItem, LiveConnectionStatus} from "@entities/bus/types";
@@ -37,9 +39,6 @@ interface MapRouteHeaderProps {
     enabled?: boolean;
 }
 
-const emptySubscribe = () => () => {
-};
-
 export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
                                                                   selectedRoute,
                                                                   onSelectRoute,
@@ -57,7 +56,8 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
     const {currentCity} = useCityContext();
     const {hasDetailedTimetable, defaultQuickRoutes} = useCityFeatures();
     const {map} = useAppMapContext();
-    const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+    const {focusStop} = useMapUIActions();
+    const isClient = useIsClient();
     const [isVariantMenuOpen, setIsVariantMenuOpen] = useState(false);
     const variantMenuRef = useRef<HTMLDivElement>(null);
 
@@ -220,21 +220,15 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
                     duration: 950,
                 });
             }
-            if (typeof window !== "undefined") {
-                window.dispatchEvent(
-                    new CustomEvent("wbus:focus-stop", {
-                        detail: {
-                            nodeid: fav.nodeid,
-                            nodenm: fav.nodenm,
-                            nodeno: fav.nodeno,
-                            gpslati: fav.gpslati,
-                            gpslong: fav.gpslong,
-                        },
-                    })
-                );
-            }
+            focusStop({
+                nodeid: fav.nodeid,
+                nodenm: fav.nodenm,
+                nodeno: fav.nodeno,
+                gpslati: fav.gpslati,
+                gpslong: fav.gpslong,
+            });
         },
-        [map]
+        [map, focusStop]
     );
 
     const headerRef = useRef<HTMLElement>(null);

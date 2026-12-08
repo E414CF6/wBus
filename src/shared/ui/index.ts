@@ -1,18 +1,18 @@
-export {Modal, default as BaseModal} from "./Modal";
+export {Modal} from "./Modal";
 export type {ModalProps, ModalMaxWidth, ModalHeight} from "./Modal";
-export {BottomSheet, useBottomSheetDrag} from "./BottomSheet";
-export type {BottomSheetProps, UseBottomSheetDragOptions} from "./BottomSheet";
+export {BottomSheet} from "./BottomSheet";
+export type {BottomSheetProps} from "./BottomSheet";
+export {ToggleSwitch} from "./ToggleSwitch";
+export type {ToggleSwitchProps} from "./ToggleSwitch";
+export {Footer} from "./Footer";
+export type {FooterProps} from "./Footer";
+export {MarqueeText} from "./MarqueeText";
+export type {MarqueeTextProps} from "./MarqueeText";
+export {ServiceWorkerRegister} from "./ServiceWorkerRegister";
+export {ThemeProvider} from "./ThemeProvider";
+export {useIsClient} from "./useIsClient";
 export {useBodyScrollLock} from "./useBodyScrollLock";
-export {useIsDesktop, useIsCoarsePointer, isDesktopViewport, isCoarsePointerDevice} from "./useIsDesktop";
-export {
-    useModalHistory,
-    buildModalUrl,
-    removeModalUrlQuery,
-    isModalQueryMatching,
-    markModalNavigating,
-    markModalReplacing,
-    isPendingModalReplacement,
-    shouldSuppressHistoryBackOnClose,
-} from "./useModalHistory";
+export {useIsDesktop, isDesktopViewport, isCoarsePointerDevice} from "./useIsDesktop";
+export {useModalHistory, markModalNavigating, markModalReplacing} from "./useModalHistory";
 export type {UseModalHistoryOptions} from "./useModalHistory";
 export {applyThemePreference, type ThemePreference} from "./themeUtils";

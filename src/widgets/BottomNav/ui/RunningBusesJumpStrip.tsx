@@ -3,6 +3,7 @@
 import React from "react";
 import {Bus} from "lucide-react";
 import type {RouteVariationStop} from "@entities/route";
+import type {RouteColorConfig} from "@entities/route/routeColor";
 import {UI_TEXT} from "@shared/config/locale";
 import type {MatchedBusStopEntry} from "../hooks/useBusStopMatcher";
 
@@ -10,10 +11,7 @@ interface RunningBusesJumpStripProps {
     jumpStripRef: React.RefObject<HTMLDivElement | null>;
     matchedBusesForJump: MatchedBusStopEntry[];
     nearestBusVehicleNo: string | null;
-    metaThemeBg?: string;
-    metaThemeBadgeBg?: string;
-    metaThemeText?: string;
-    metaThemeBorder?: string;
+    colorTheme?: RouteColorConfig;
     onJumpToBusStop: (stopKey: string, stop: RouteVariationStop, vehicleno?: string) => void;
 }
 
@@ -21,18 +19,19 @@ export const RunningBusesJumpStrip: React.FC<RunningBusesJumpStripProps> = ({
                                                                                 jumpStripRef,
                                                                                 matchedBusesForJump,
                                                                                 nearestBusVehicleNo,
-                                                                                metaThemeBg,
-                                                                                metaThemeBadgeBg,
-                                                                                metaThemeText,
-                                                                                metaThemeBorder,
+                                                                                colorTheme,
                                                                                 onJumpToBusStop,
                                                                             }) => {
+    const metaThemeBg = colorTheme?.bg;
+    const metaThemeBadgeBg = colorTheme?.badgeBg;
+    const metaThemeText = colorTheme?.text;
+    const metaThemeBorder = colorTheme?.border;
     if (matchedBusesForJump.length === 0) return null;
 
     return (
         <div
             ref={jumpStripRef}
-            className="flex items-center gap-1.5 px-4 pb-2.5 overflow-x-auto custom-scrollbar-hidden shrink-0"
+            className="flex items-center gap-1.5 px-4 pb-2.5 overflow-x-auto no-scrollbar shrink-0"
         >
             <span
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0 mr-0.5">

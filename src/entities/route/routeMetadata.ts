@@ -115,7 +115,7 @@ export function registerDynamicRouteMeta(
 
         const key = `${cityCode}:${routeNo}`;
         const existing = DYNAMIC_ROUTE_METADATA.get(key);
-        const genericType = classifyRouteType(routeNo, routeType);
+        const genericType = classifyRouteType(routeType);
         DYNAMIC_ROUTE_METADATA.set(key, {
             routeNo,
             origin,
@@ -146,7 +146,7 @@ export function getRouteMeta(routeName: string, cityCode = "32020"): RouteMeta {
         const destination = staticInfo?.destination || UI_TEXT.ROUTE_MAP.DEFAULT_WONJU_DEST;
         const description = staticInfo?.description || `${origin} ↔ ${destination}`;
         const routeType = staticInfo?.routeType || UI_TEXT.ROUTE_MAP.DEFAULT_BUS_TYPE;
-        const genericType = classifyRouteType(routeName, routeType);
+        const genericType = classifyRouteType(routeType);
 
         return {
             routeNo: routeName,
@@ -159,7 +159,7 @@ export function getRouteMeta(routeName: string, cityCode = "32020"): RouteMeta {
         };
     }
 
-    const genericType = classifyRouteType(routeName);
+    const genericType = classifyRouteType();
 
     return {
         routeNo: routeName,

@@ -1,13 +1,16 @@
-import {useCallback, useEffect, useMemo, useState} from "react";
+"use client";
+
+import {useCallback, useMemo} from "react";
 import useSWR from "swr";
 
 import {getCachedPolylineSync, getCachedRouteInfoSync} from "@entities/route/api";
 import type {BusStop, BusStopArrival, FavoriteStop, NearbyStop} from "@entities/station/types";
-import type {CachedData} from "@shared/cache";
+import type {CachedData} from "@shared/cache/types";
 import {CacheManager} from "@shared/cache/CacheManager";
-import {idbGet, idbSet} from "@shared/cache/idbStorage";
+import {idbGet, idbSet} from "@shared/cache/browser";
 import {getFavoriteStopsStorageKey, STORAGE_KEYS} from "@shared/config/env";
 import {triggerHaptic} from "@shared/utils/haptics";
+import {useSyncedLocalStorage} from "@shared/utils/useSyncedLocalStorage";
 
 import {UI_TEXT} from "@shared/config/locale";
 
@@ -169,41 +172,27 @@ export function useNearbyStops(lat: number | null, lng: number | null, enabled: 
 
 // Custom event name for syncing favorite stops across components in the same tab
 const FAVORITE_STOPS_SYNC_EVENT = "wbus:favorite-stops-updated";
+const EMPTY_FAVORITE_STOPS: FavoriteStop[] = [];
+
+function parseFavoriteStops(raw: string | null): FavoriteStop[] {
+    if (!raw) return EMPTY_FAVORITE_STOPS;
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : EMPTY_FAVORITE_STOPS;
+    } catch {
+        return EMPTY_FAVORITE_STOPS;
+    }
+}
 
 export function useFavoriteStops(cityCode: string = "32020") {
     const storageKey = getFavoriteStopsStorageKey(cityCode);
-    const [favoriteStops, setFavoriteStops] = useState<FavoriteStop[]>([]);
 
-    const loadFavorites = useCallback(() => {
-        if (typeof window === "undefined") return;
-        try {
-            const raw = localStorage.getItem(storageKey);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) {
-                    setFavoriteStops(parsed);
-                    return;
-                }
-            }
-            setFavoriteStops([]);
-        } catch {
-            setFavoriteStops([]);
-        }
-    }, [storageKey]);
-
-    useEffect(() => {
-        const frameId = requestAnimationFrame(() => {
-            loadFavorites();
-        });
-        const handleSync = () => loadFavorites();
-        window.addEventListener(FAVORITE_STOPS_SYNC_EVENT, handleSync);
-        window.addEventListener("storage", handleSync);
-        return () => {
-            cancelAnimationFrame(frameId);
-            window.removeEventListener(FAVORITE_STOPS_SYNC_EVENT, handleSync);
-            window.removeEventListener("storage", handleSync);
-        };
-    }, [loadFavorites]);
+    const {value: favoriteStops, setValue: setFavoriteStops} = useSyncedLocalStorage<FavoriteStop[]>({
+        storageKey,
+        syncEventName: FAVORITE_STOPS_SYNC_EVENT,
+        defaultValue: EMPTY_FAVORITE_STOPS,
+        parse: parseFavoriteStops,
+    });
 
     const isFavoriteStop = useCallback(
         (nodeid: string) => favoriteStops.some((s) => s.nodeid === nodeid),
@@ -213,44 +202,26 @@ export function useFavoriteStops(cityCode: string = "32020") {
     const toggleFavoriteStop = useCallback(
         (stop: BusStop) => {
             if (typeof window === "undefined") return;
-            let current: FavoriteStop[] = favoriteStops;
-            try {
-                const raw = localStorage.getItem(storageKey);
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (Array.isArray(parsed)) {
-                        current = parsed;
-                    }
-                }
-            } catch {
-                // Fallback to current state
-            }
-
-            const exists = current.some((s) => s.nodeid === stop.nodeid);
-            const next: FavoriteStop[] = exists
-                ? current.filter((s) => s.nodeid !== stop.nodeid)
-                : [
-                    {
-                        nodeid: stop.nodeid,
-                        nodenm: stop.nodenm,
-                        nodeno: stop.nodeno ?? "",
-                        gpslati: stop.gpslati,
-                        gpslong: stop.gpslong,
-                        cityCode,
-                    },
-                    ...current,
-                ].slice(0, 20);
-
-            setFavoriteStops(next);
-            triggerHaptic(exists ? "light" : "medium");
-            try {
-                localStorage.setItem(storageKey, JSON.stringify(next));
-                window.dispatchEvent(new CustomEvent(FAVORITE_STOPS_SYNC_EVENT));
-            } catch {
-                // Ignore storage error
-            }
+            let existed = false;
+            setFavoriteStops((current) => {
+                existed = current.some((s) => s.nodeid === stop.nodeid);
+                return existed
+                    ? current.filter((s) => s.nodeid !== stop.nodeid)
+                    : [
+                        {
+                            nodeid: stop.nodeid,
+                            nodenm: stop.nodenm,
+                            nodeno: stop.nodeno ?? "",
+                            gpslati: stop.gpslati,
+                            gpslong: stop.gpslong,
+                            cityCode,
+                        },
+                        ...current,
+                    ].slice(0, 20);
+            });
+            triggerHaptic(existed ? "light" : "medium");
         },
-        [cityCode, favoriteStops, storageKey]
+        [cityCode, setFavoriteStops]
     );
 
     return {
@@ -259,4 +230,3 @@ export function useFavoriteStops(cityCode: string = "32020") {
         toggleFavoriteStop,
     };
 }
-

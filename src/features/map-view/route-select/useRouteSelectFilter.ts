@@ -2,7 +2,7 @@
 
 import {useMemo} from "react";
 import {getRouteMeta, resolveRouteCategory, type RouteCategoryInfo, type RouteMeta,} from "@entities/route";
-import type {RawCityRoute} from "@entities/bus/api/publicApi";
+import type {RawCityRoute} from "@shared/types/transit";
 import type {BusStop, FavoriteStop} from "@entities/station/types";
 import {UI_TEXT} from "@shared/config/locale";
 import {matchesHangul} from "@shared/utils/hangul";

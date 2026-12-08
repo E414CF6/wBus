@@ -10,23 +10,13 @@ import {
     getRouteInfo,
     getRouteVariations,
 } from "@entities/route/api";
-import type {RawCityRoute} from "@entities/bus";
+import type {RawCityRoute} from "@shared/types/transit";
 
 import {APP_CONFIG} from "@shared/config/env";
+import {useIsClient} from "@shared/ui/useIsClient";
 
-import {useMemo, useSyncExternalStore} from "react";
+import {useMemo} from "react";
 import useSWR from "swr";
-
-const emptySubscribe = () => () => {
-};
-
-function useIsHydrated(): boolean {
-    return useSyncExternalStore(
-        emptySubscribe,
-        () => true,
-        () => false
-    );
-}
 
 const ROUTE_INFO_SWR_OPTIONS = {
     revalidateOnFocus: false,
@@ -45,7 +35,7 @@ const CITY_ROUTES_SWR_OPTIONS = {
 } as const;
 
 export function useRouteInfo(routeName: string, enabled: boolean = true, cityCode: string = "32020"): RouteInfo | null {
-    const isHydrated = useIsHydrated();
+    const isHydrated = useIsClient();
     // 1. Subscribe to the unified city route map so if city routes are loaded, we get routeIds with 0 extra network requests
     const routeMap = useBusRouteMap(enabled, cityCode);
 
@@ -97,7 +87,7 @@ export function useRouteIds(routeName: string, enabled: boolean = true, cityCode
  * Shares the unified `cityRoutes:${cityCode}` SWR cache & L1/L2 persistent cache with `useCityRoutes`.
  */
 export function useBusRouteMap(enabled: boolean = true, cityCode: string = "32020"): Record<string, string[]> | null {
-    const isHydrated = useIsHydrated();
+    const isHydrated = useIsClient();
     const fallback = useMemo(
         () => (isHydrated && enabled ? getCachedCityRoutesSync(cityCode) ?? undefined : undefined),
         [isHydrated, enabled, cityCode]
@@ -129,7 +119,7 @@ export function useBusRouteMap(enabled: boolean = true, cityCode: string = "3202
  * Shares the unified `cityRoutes:${cityCode}` SWR cache & L1/L2 persistent cache with `useBusRouteMap`.
  */
 export function useCityRoutes(cityCode: string = "32020", enabled: boolean = true) {
-    const isHydrated = useIsHydrated();
+    const isHydrated = useIsClient();
     const fallback = useMemo(
         () => (isHydrated && enabled ? getCachedCityRoutesSync(cityCode) ?? undefined : undefined),
         [isHydrated, enabled, cityCode]

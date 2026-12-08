@@ -1,7 +1,7 @@
 import {fetchWithRetry} from "@shared/api/upstreamClient";
-import {peekCached} from "@shared/cache";
-import type {GeoPolyline} from "@entities/route/types";
-import type {RawBusArrival, RawBusLocation, RawBusStop, RawCityRoute} from "../publicApi";
+import {peekCached} from "@shared/cache/server";
+import type {GeoPolyline} from "@shared/types/transit";
+import type {RawBusArrival, RawBusLocation, RawBusStop, RawCityRoute} from "../tago/tagoTypes";
 import {fetchTopisJson, SBUS_WEB_BASE, SEOUL_CITY_CODE, seoulWsBreaker, WS_BUS_API_BASE} from "./seoulClient";
 import {extractSeoulWsItems, mapSeoulVehicleType, normalizeSeoulBusPosItem, type SeoulBusPosItem} from "./seoulParser";
 import {getSeoulRouteBundle} from "./seoulRouteBundle";

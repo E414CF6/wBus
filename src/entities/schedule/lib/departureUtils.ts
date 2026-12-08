@@ -1,5 +1,6 @@
 import type {BusRoute, TimetableEntry} from "../types";
-import {parseTimeToMinutes} from "@shared/lib/timeUtils";
+import {parseTimeToMinutes} from "@shared/utils/time";
+import {findHolidayVariant, findWeekdayVariant} from "./scheduleVariant";
 
 export interface DepartureInfo {
     entry: TimetableEntry;
@@ -84,20 +85,9 @@ export function selectRouteVariant(
     }
 
     if (isHolidayOrVacation) {
-        const vacationMatch = matches.find(
-            (r) =>
-                r.dayType === "방학,휴일" ||
-                r.dayType.includes("방학") ||
-                r.dayType.includes("휴일") ||
-                r.dayType.includes("토요일") ||
-                r.dayType.includes("공휴일") ||
-                r.dayType === "매일"
-        );
-        return vacationMatch || matches[0];
-    } else {
-        const weekdayMatch = matches.find((r) => r.dayType === "평일" || r.dayType === "매일");
-        return weekdayMatch || matches[0];
+        return findHolidayVariant(matches) ?? matches[0];
     }
+    return findWeekdayVariant(matches) ?? matches[0];
 }
 
 /**

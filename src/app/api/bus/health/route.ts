@@ -1,9 +1,7 @@
-import {getPublicApiHealth, getSeoulApiHealth} from "@entities/bus";
-import {getRouteWindowStats} from "@entities/bus/api/routeWindow";
+import {getPublicApiHealth, getRouteWindowStats, getSeoulApiHealth} from "@entities/bus/server";
 import {getRouteSyncHealth} from "@entities/route/routeSyncService";
 import {getCacheMetadata, getItsScraperHealth, loadFromLocalFile} from "@entities/schedule/server";
-import {distributedCache, getL1CacheMetrics} from "@shared/cache";
-import {artifactStore} from "@shared/cache/artifactStore";
+import {artifactStore, distributedCache, getL1CacheMetrics} from "@shared/cache/server";
 import {type NextRequest, NextResponse} from "next/server";
 
 export const dynamic = "force-dynamic";

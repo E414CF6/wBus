@@ -3,6 +3,7 @@
 import React from "react";
 import {Loader2} from "lucide-react";
 import type {RouteVariationStop} from "@entities/route";
+import type {RouteColorConfig} from "@entities/route/routeColor";
 import type {BusItem} from "@entities/bus/types";
 import type {BusStop} from "@entities/station/types";
 import {UI_TEXT} from "@shared/config/locale";
@@ -21,11 +22,7 @@ interface BusDrawerTimelineListProps {
     toggleFavoriteStop: (stop: BusStop) => void;
     onStopClick: (stop: RouteVariationStop) => void;
     onBusBadgeClick: (e: React.MouseEvent, lat: number, lng: number) => void;
-    metaThemeMainColor?: string;
-    metaThemeBadgeBg?: string;
-    metaThemeBg?: string;
-    metaThemeText?: string;
-    metaThemeShadow?: string;
+    colorTheme?: RouteColorConfig;
 }
 
 export const BusDrawerTimelineList: React.FC<BusDrawerTimelineListProps> = ({
@@ -41,12 +38,9 @@ export const BusDrawerTimelineList: React.FC<BusDrawerTimelineListProps> = ({
                                                                                 toggleFavoriteStop,
                                                                                 onStopClick,
                                                                                 onBusBadgeClick,
-                                                                                metaThemeMainColor,
-                                                                                metaThemeBadgeBg,
-                                                                                metaThemeBg,
-                                                                                metaThemeText,
-                                                                                metaThemeShadow,
+                                                                                colorTheme,
                                                                             }) => {
+    const metaThemeText = colorTheme?.text;
     return (
         <div
             ref={listRef}
@@ -91,11 +85,7 @@ export const BusDrawerTimelineList: React.FC<BusDrawerTimelineListProps> = ({
                             isFavStop={isFav}
                             busesHere={busesHere}
                             nearestBusVehicleNo={nearestBusVehicleNo}
-                            metaThemeMainColor={metaThemeMainColor}
-                            metaThemeBadgeBg={metaThemeBadgeBg}
-                            metaThemeBg={metaThemeBg}
-                            metaThemeText={metaThemeText}
-                            metaThemeShadow={metaThemeShadow}
+                            colorTheme={colorTheme}
                             onStopClick={onStopClick}
                             onBusBadgeClick={onBusBadgeClick}
                             onToggleFavorite={toggleFavoriteStop}

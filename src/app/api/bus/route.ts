@@ -1,22 +1,21 @@
 import {type NextRequest, NextResponse} from "next/server";
-import {fetchBusLocations, getAdaptiveTtlSeconds, getCachedCityRoutes, type RawBusLocation} from "@entities/bus";
-import {getClientPollHint, warmRouteWindowResources} from "@entities/bus/api/routeWindow";
+import {
+    fetchBusLocations,
+    getAdaptiveTtlSeconds,
+    getCachedCityRoutes,
+    getClientPollHint,
+    type RawBusLocation,
+    warmRouteWindowResources,
+} from "@entities/bus/server";
 import {filterRouteIdsByCity} from "@entities/city";
-import {getCachedOrFetch} from "@shared/cache";
+import {type CacheMeta, getCachedOrFetch} from "@shared/cache/server";
 import {mapWithConcurrencyLimit} from "@shared/utils/concurrency";
 
 import {ApiValidators} from "@shared/api";
+import {LIVE_BUS_CACHE_CONTROL_HEADER, LIVE_BUS_CACHE_OPTIONS} from "./busRouteConfig";
 
 export const dynamic = "force-dynamic";
 
-const LIVE_CACHE_OPTIONS = {
-    staleWhileRevalidateSeconds: 5,
-    staleIfErrorSeconds: 60,
-    useDistributedCache: true,
-    l2TimeoutMs: 300,
-};
-
-const CACHE_CONTROL_HEADER = "public, max-age=2, s-maxage=10, stale-while-revalidate=5, stale-if-error=60";
 const MAX_ROUTE_NAME_VARIANTS = 30;
 const MAX_QUERY_ROUTE_IDS = 15;
 
@@ -98,19 +97,21 @@ export async function GET(request: NextRequest) {
         const {routeIds, routeName, lookupDegraded} = resolved;
         if (routeIds.length === 0) {
             const degraded = Boolean(lookupDegraded);
+            const emptyMeta: CacheMeta = {
+                status: degraded ? "fallback" : "hit",
+                layer: "edge",
+                ageMs: 0,
+                count: 0,
+                routes: [],
+                ...(routeName ? {routeName} : {}),
+                degraded,
+                ...(!degraded ? {inService: false} : {}),
+            };
             return NextResponse.json(
                 {
                     data: [],
                     timestamp: Date.now(),
-                    meta: {
-                        status: degraded ? "fallback" : "hit",
-                        layer: "edge",
-                        count: 0,
-                        routes: [],
-                        ...(routeName ? {routeName} : {}),
-                        degraded,
-                        ...(!degraded ? {inService: false} : {}),
-                    },
+                    meta: emptyMeta,
                 },
                 {
                     headers: {
@@ -128,7 +129,7 @@ export async function GET(request: NextRequest) {
         const settled = await mapWithConcurrencyLimit(routeIds, async (routeId) => {
             const ttl = getAdaptiveTtlSeconds(routeId, 8, 15, cityCode);
             const res = await getCachedOrFetch<RawBusLocation[]>(`bus:${cityCode}:${routeId}`, () => fetchBusLocations(routeId, {cityCode}), {
-                ttlSeconds: ttl, ...LIVE_CACHE_OPTIONS,
+                ttlSeconds: ttl, ...LIVE_BUS_CACHE_OPTIONS,
             });
             if (res.meta?.degraded) {
                 hasDegraded = true;
@@ -154,23 +155,28 @@ export async function GET(request: NextRequest) {
 
         const pollHint = allBuses.length > 0 ? {inService: true} : getClientPollHint(routeIds, cityCode);
         const headers: Record<string, string> = {
-            "Cache-Control": hasDegraded ? "no-store" : CACHE_CONTROL_HEADER,
+            "Cache-Control": hasDegraded ? "no-store" : LIVE_BUS_CACHE_CONTROL_HEADER,
             "X-Batch-Routes-Count": String(routeIds.length),
         };
         if (hasDegraded) {
             headers["X-Cache-Degraded"] = "true";
         }
 
+        const batchMeta: CacheMeta = {
+            status: hasDegraded ? "fallback" : "hit",
+            layer: "edge",
+            ageMs: 0,
+            count: allBuses.length,
+            routes: routeIds,
+            ...(routeName ? {routeName} : {}),
+            degraded: hasDegraded,
+            ...pollHint,
+        };
+
         return NextResponse.json({
-            data: allBuses, timestamp: Date.now(), meta: {
-                status: hasDegraded ? "fallback" : "hit",
-                layer: "edge",
-                count: allBuses.length,
-                routes: routeIds,
-                ...(routeName ? {routeName} : {}),
-                degraded: hasDegraded,
-                ...pollHint,
-            },
+            data: allBuses,
+            timestamp: Date.now(),
+            meta: batchMeta,
         }, {headers});
     } catch (err) {
         console.error("[API /bus batch]", err);

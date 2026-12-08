@@ -4,7 +4,7 @@ import {UI_TEXT} from "@shared/config/locale";
 /**
  * Common Static Data File & Folder Names
  */
-export const STATIC_FILE_NAMES = {
+const STATIC_FILE_NAMES = {
     STYLE_LIBERTY: "styles/liberty.json",
     STYLE_DARKER: "styles/darker.json",
 } as const;
@@ -21,8 +21,6 @@ export const APP_CONFIG = {
 
 export const SITE_CONFIG = {
     METADATA: {
-        TITLE: getEnv(process.env.NEXT_PUBLIC_SITE_TITLE, UI_TEXT.METADATA.TITLE),
-        DESCRIPTION: getEnv(process.env.NEXT_PUBLIC_SITE_DESCRIPTION, UI_TEXT.METADATA.DESC),
         BASE_URL: getEnv(process.env.NEXT_PUBLIC_SITE_BASE_URL, "https://wbus.vercel.app"),
         SOCIAL_IMAGE: getEnv(process.env.NEXT_PUBLIC_SOCIAL_IMAGE_PATH, "/opengraph-image.png"),
     },
@@ -50,17 +48,12 @@ export const MAP_SETTINGS = {
         DEFAULT: getEnvNumber(process.env.NEXT_PUBLIC_MAP_DEFAULT_ZOOM, 13),
         MIN: getEnvNumber(process.env.NEXT_PUBLIC_MAP_MIN_ZOOM, 6),
         MAX: getEnvNumber(process.env.NEXT_PUBLIC_MAP_MAX_ZOOM, 20),
-        BUS_STOP_VISIBLE: getEnvNumber(process.env.NEXT_PUBLIC_BUS_STOP_MARKER_MIN_ZOOM, 15),
     },
     ANIMATION: {
         BUS_MOVE_MS: getEnvNumber(process.env.NEXT_PUBLIC_BUS_ANIMATION_DURATION, 4000),
         FLY_TO_MS: getEnvNumber(process.env.NEXT_PUBLIC_MAP_FLY_TO_DURATION, 1000),
     },
-    MARKERS: {
-        BUS: {
-            ICON_SIZE: [29, 43] as [number, number],
-        },
-    }, CANVAS: {
+    CANVAS: {
         DEFAULT_MAX_SIZE: [getEnvNumber(process.env.NEXT_PUBLIC_MAP_MAX_CANVAS_WIDTH, getEnvNumber(process.env.NEXT_PUBLIC_MAP_MAX_CANVAS_SIZE, 8192)), getEnvNumber(process.env.NEXT_PUBLIC_MAP_MAX_CANVAS_HEIGHT, getEnvNumber(process.env.NEXT_PUBLIC_MAP_MAX_CANVAS_SIZE, 8192)),] as [number, number],
     },
     ALWAYS_UPWARD_NODE_IDS: getEnvArray(process.env.NEXT_PUBLIC_ALWAYS_UPWARD_NODE_IDS, ","),

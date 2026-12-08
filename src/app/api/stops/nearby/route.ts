@@ -1,6 +1,6 @@
 import {type NextRequest, NextResponse} from "next/server";
-import {fetchNearbyStops, type RawNearbyStop} from "@entities/bus";
-import {getCachedOrFetch} from "@shared/cache";
+import {fetchNearbyStops, type RawNearbyStop} from "@entities/bus/server";
+import {getCachedOrFetch} from "@shared/cache/server";
 import {getHaversineDistanceMeters} from "@shared/utils/geo";
 
 export const dynamic = "force-dynamic";

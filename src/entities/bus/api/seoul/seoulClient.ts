@@ -1,6 +1,7 @@
+import {SEOUL_CITY_CODE} from "@entities/city/routeBoundary";
 import {fetchWithRetry, SharedCircuitBreaker} from "@shared/api/upstreamClient";
 
-export const SEOUL_CITY_CODE = "11";
+export {SEOUL_CITY_CODE};
 export const WS_BUS_API_BASE = "http://ws.bus.go.kr/api/rest";
 export const SBUS_WEB_BASE = "https://bus.go.kr/sbus/bus";
 

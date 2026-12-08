@@ -6,7 +6,7 @@ import {AlertTriangle, BookOpen, Bus, Camera, ExternalLink, Info, Lightbulb} fro
 import {getKakaoRoadviewUrl} from "@entities/station";
 import {parseWikiMarkdown, type WikiBlockNode, type WikiCalloutTone, type WikiInlineNode,} from "@entities/wiki";
 import {UI_TEXT} from "@shared/config/locale";
-import {buildMapUrl} from "@widgets/AppShell/hooks/useAppNavigation";
+import {buildMapUrl} from "@shared/utils/navigationUrl";
 import {WikiEmbeddedRoutesBlock, WikiEmbeddedShuttleBlock, WikiEmbeddedStopsBlock,} from "./WikiEmbeddedBlocks";
 
 export interface WikiMarkdownRenderCallbacks {

@@ -4,7 +4,7 @@ import React, {memo, useMemo} from "react";
 import {AlertCircle, Bus, ChevronRight, Clock, GraduationCap, MapPin} from "lucide-react";
 
 import {YONSEI_SHUTTLE_SCHEDULE} from "@entities/schedule";
-import {parseTimeToMinutes} from "@shared/lib/timeUtils";
+import {parseTimeToMinutes} from "@shared/utils/time";
 
 import type {ShuttleTab} from "./types";
 

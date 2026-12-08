@@ -1,45 +1,31 @@
 "use client";
 
-import {buildSegmentedRouteGeoJson} from "@entities/route/polylineService";
-import {getRouteMeta} from "@entities/route/routeMetadata";
-import {useRoutePolylineData} from "@features/live-tracking";
+import type {buildSegmentedRouteGeoJson} from "@entities/route/polylineService";
 import {MAP_SETTINGS} from "@shared/config/env";
 import {isDesktopViewport} from "@shared/ui/useIsDesktop";
 import {useAppMapContext} from "@shared/context/AppMapContext";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
-import {useCityContext} from "@entities/city";
-import {filterRouteIdsByCity, isRouteAllowedInCity} from "@entities/city/routeBoundary";
 import {useTheme} from "next-themes";
 import {useEffect, useMemo, useRef, useState} from "react";
 import {Layer, Source} from "react-map-gl/maplibre";
 import {ensureRouteChevronImage, findFirstLabelLayerId, ROUTE_CHEVRON_IMAGE_ID,} from "./lib/routeLayerUtils";
 
 export interface BusRoutePolylineProps {
-    routeName: string;
-    enabled?: boolean;
-    selectedDirection?: "all" | "up" | "down";
-    selectedVariantId?: string | null;
-    cityCode?: string;
+    activeGeoJson: ReturnType<typeof buildSegmentedRouteGeoJson>;
+    bbox: [[number, number], [number, number]] | null;
+    hasValidRoutes: boolean;
 }
 
 export default function BusRoutePolyline({
-                                             routeName,
-                                             enabled = true,
-                                             selectedDirection = "all",
-                                             selectedVariantId = null,
-                                             cityCode,
+                                             activeGeoJson,
+                                             bbox,
+                                             hasValidRoutes,
                                          }: BusRoutePolylineProps) {
     const {map} = useAppMapContext();
     const {settings} = useAppSettings();
     const {resolvedTheme} = useTheme();
     const isDark = resolvedTheme === "dark";
 
-    const {currentCity} = useCityContext();
-    const effectiveCityCode = cityCode || currentCity?.code || "32020";
-
-    const {routeInfo, polylineMap, activeRouteId} = useRoutePolylineData(routeName, enabled, effectiveCityCode);
-    const rawRouteIds = useMemo(() => routeInfo?.vehicleRouteIds ?? [], [routeInfo?.vehicleRouteIds]);
-    const routeIds = useMemo(() => filterRouteIdsByCity(effectiveCityCode, rawRouteIds), [rawRouteIds, effectiveCityCode]);
     const lastBoundsKeyRef = useRef<string | null>(null);
     const needsVisibleFitRef = useRef(false);
     const [beforeLabelLayerId, setBeforeLabelLayerId] = useState<string | undefined>(undefined);
@@ -70,63 +56,6 @@ export default function BusRoutePolyline({
             mapInstance.off("styledata", syncStyleHooks);
         };
     }, [map, resolvedTheme]);
-
-    // Filter to render available route IDs for this route number, respecting selectedVariantId if provided
-    const validRouteIds = useMemo(() => {
-        const available = routeIds.filter((id) => {
-            if (!isRouteAllowedInCity(effectiveCityCode, id)) return false;
-            const data = polylineMap.get(id);
-            return data && (data.upPolyline.length > 0 || data.downPolyline.length > 0);
-        });
-
-        // If a specific variant is selected and available, render only that variant's polyline
-        if (selectedVariantId && selectedVariantId !== "all") {
-            if (available.includes(selectedVariantId)) {
-                return [selectedVariantId];
-            }
-            if (polylineMap.has(selectedVariantId)) {
-                return [selectedVariantId];
-            }
-        }
-
-        if (available.length > 0) return available;
-        if (activeRouteId && polylineMap.has(activeRouteId)) {
-            if (!isRouteAllowedInCity(effectiveCityCode, activeRouteId)) return [];
-            const data = polylineMap.get(activeRouteId);
-            if (data && (data.upPolyline.length > 0 || data.downPolyline.length > 0)) {
-                return [activeRouteId];
-            }
-        }
-        return routeIds.slice(0, 1);
-    }, [routeIds, polylineMap, activeRouteId, selectedVariantId, effectiveCityCode]);
-
-    const bbox = useMemo(() => {
-        let minLat = Infinity,
-            minLng = Infinity,
-            maxLat = -Infinity,
-            maxLng = -Infinity;
-        let hasBounds = false;
-        for (const id of validRouteIds) {
-            const data = polylineMap.get(id);
-            if (data?.bbox) {
-                const [[s, w], [n, e]] = data.bbox;
-                minLat = Math.min(minLat, s);
-                minLng = Math.min(minLng, w);
-                maxLat = Math.max(maxLat, n);
-                maxLng = Math.max(maxLng, e);
-                hasBounds = true;
-            }
-        }
-        return hasBounds
-            ? ([[minLat, minLng], [maxLat, maxLng]] as [[number, number], [number, number]])
-            : null;
-    }, [validRouteIds, polylineMap]);
-
-    // Build smart segmented GeoJSON: Overlapping parts in route theme color (Red/Blue/Green), unique branch parts in distinct colors
-    const activeGeoJson = useMemo(() => {
-        const meta = getRouteMeta(routeName, effectiveCityCode);
-        return buildSegmentedRouteGeoJson(validRouteIds, polylineMap, meta.colorTheme.main);
-    }, [validRouteIds, polylineMap, routeName, effectiveCityCode]);
 
     // Fit map to bounds of routes with safe asymmetric padding for floating UI elements
     const fitToRouteBounds = useMemo(() => {
@@ -193,16 +122,7 @@ export default function BusRoutePolyline({
         return () => observer.disconnect();
     }, [map, bbox, fitToRouteBounds]);
 
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const handleFitBoundsEvent = () => {
-            fitToRouteBounds();
-        };
-        window.addEventListener("wbus:fit-route-bounds", handleFitBoundsEvent);
-        return () => window.removeEventListener("wbus:fit-route-bounds", handleFitBoundsEvent);
-    }, [fitToRouteBounds]);
-
-    if (validRouteIds.length === 0 || !activeGeoJson) return null;
+    if (!hasValidRoutes || !activeGeoJson) return null;
 
     // Theme-adaptive colors
     const casingColor = isDark ? "#090d16" : "#ffffff";
@@ -249,48 +169,16 @@ export default function BusRoutePolyline({
                 beforeId={beforeLabelLayerId}
                 paint={{
                     "line-color": ["get", "color"] as unknown as string,
-                    "line-width":
-                        selectedDirection === "all"
-                            ? [
-                                "interpolate",
-                                ["exponential", 1.4],
-                                ["zoom"],
-                                10, 2.2,
-                                13, 4.2,
-                                15, 6,
-                                18, 9.6,
-                            ]
-                            : [
-                                "case",
-                                ["==", ["get", "direction"], selectedDirection],
-                                [
-                                    "interpolate",
-                                    ["exponential", 1.4],
-                                    ["zoom"],
-                                    10, 2.6,
-                                    13, 4.8,
-                                    15, 7,
-                                    18, 11,
-                                ],
-                                [
-                                    "interpolate",
-                                    ["exponential", 1.4],
-                                    ["zoom"],
-                                    10, 1.4,
-                                    13, 2.4,
-                                    15, 3.4,
-                                    18, 5.5,
-                                ],
-                            ],
-                    "line-opacity":
-                        selectedDirection === "all"
-                            ? 0.96
-                            : [
-                                "case",
-                                ["==", ["get", "direction"], selectedDirection],
-                                0.98,
-                                0.25,
-                            ],
+                    "line-width": [
+                        "interpolate",
+                        ["exponential", 1.4],
+                        ["zoom"],
+                        10, 2.2,
+                        13, 4.2,
+                        15, 6,
+                        18, 9.6,
+                    ],
+                    "line-opacity": 0.96,
                     "line-offset": [
                         "interpolate",
                         ["linear"],
@@ -312,11 +200,7 @@ export default function BusRoutePolyline({
                     id="polyline-active-arrows"
                     type="symbol"
                     beforeId={beforeLabelLayerId}
-                    filter={
-                        selectedDirection === "all" || !selectedDirection
-                            ? ["has", "direction"]
-                            : ["==", ["get", "direction"], selectedDirection]
-                    }
+                    filter={["has", "direction"]}
                     layout={{
                         "symbol-placement": "line",
                         "symbol-spacing": 120,
@@ -346,15 +230,7 @@ export default function BusRoutePolyline({
                         "symbol-avoid-edges": true,
                     }}
                     paint={{
-                        "icon-opacity":
-                            selectedDirection === "all"
-                                ? 0.92
-                                : [
-                                    "case",
-                                    ["==", ["get", "direction"], selectedDirection],
-                                    0.96,
-                                    0.2,
-                                ],
+                        "icon-opacity": 0.92,
                     }}
                 />
             )}

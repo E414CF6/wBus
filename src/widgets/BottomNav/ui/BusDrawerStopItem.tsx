@@ -1,6 +1,7 @@
 import React, {memo} from "react";
 import {Bus, RotateCw, Star} from "lucide-react";
 import type {BusItem} from "@entities/bus/types";
+import type {RouteColorConfig} from "@entities/route/routeColor";
 import type {RouteVariationStop} from "@entities/route/types";
 import type {BusStop} from "@entities/station/types";
 import {UI_TEXT} from "@shared/config/locale";
@@ -14,11 +15,7 @@ export interface BusDrawerStopItemProps {
     isFavStop: boolean;
     busesHere: BusItem[];
     nearestBusVehicleNo?: string | null;
-    metaThemeMainColor?: string;
-    metaThemeBadgeBg?: string;
-    metaThemeBg?: string;
-    metaThemeText?: string;
-    metaThemeShadow?: string;
+    colorTheme?: RouteColorConfig;
     onStopClick: (stop: RouteVariationStop) => void;
     onBusBadgeClick: (e: React.MouseEvent, lat: number, lng: number) => void;
     onToggleFavorite: (stop: BusStop) => void;
@@ -33,15 +30,16 @@ export const BusDrawerStopItem = memo<BusDrawerStopItemProps>(({
                                                                    isFavStop,
                                                                    busesHere,
                                                                    nearestBusVehicleNo = null,
-                                                                   metaThemeMainColor = "#2563eb",
-                                                                   metaThemeBadgeBg = "bg-blue-50/80 dark:bg-blue-950/40",
-                                                                   metaThemeBg = "bg-blue-600 dark:bg-blue-500",
-                                                                   metaThemeText = "text-blue-700 dark:text-blue-300",
-                                                                   metaThemeShadow = "shadow-blue-600/25",
+                                                                   colorTheme,
                                                                    onStopClick,
                                                                    onBusBadgeClick,
                                                                    onToggleFavorite,
                                                                }) => {
+    const metaThemeMainColor = colorTheme?.main ?? "#2563eb";
+    const metaThemeBadgeBg = colorTheme?.badgeBg ?? "bg-blue-50/80 dark:bg-blue-950/40";
+    const metaThemeBg = colorTheme?.bg ?? "bg-blue-600 dark:bg-blue-500";
+    const metaThemeText = colorTheme?.text ?? "text-blue-700 dark:text-blue-300";
+    const metaThemeShadow = colorTheme?.shadow ?? "shadow-blue-600/25";
     const hasBuses = busesHere.length > 0;
 
     return (

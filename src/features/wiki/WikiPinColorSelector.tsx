@@ -2,22 +2,12 @@
 
 import React from "react";
 import {Check} from "lucide-react";
-import {WIKI_PIN_COLORS, type WikiPinColor} from "@entities/wiki";
+import {
+    resolveWikiPinTheme,
+    WIKI_PIN_COLOR_OPTIONS,
+    type WikiPinColor,
+} from "@entities/wiki/pinColors";
 import {UI_TEXT} from "@shared/config/locale";
-
-export const WIKI_PIN_COLOR_META: Record<
-    WikiPinColor,
-    { label: string; swatchClass: string }
-> = {
-    navy: {label: UI_TEXT.WIKI.PIN_COLORS.navy, swatchClass: "bg-[#003366]"},
-    blue: {label: UI_TEXT.WIKI.PIN_COLORS.blue, swatchClass: "bg-blue-600"},
-    emerald: {label: UI_TEXT.WIKI.PIN_COLORS.emerald, swatchClass: "bg-emerald-600"},
-    teal: {label: UI_TEXT.WIKI.PIN_COLORS.teal, swatchClass: "bg-teal-600"},
-    indigo: {label: UI_TEXT.WIKI.PIN_COLORS.indigo, swatchClass: "bg-indigo-600"},
-    violet: {label: UI_TEXT.WIKI.PIN_COLORS.violet, swatchClass: "bg-violet-600"},
-    amber: {label: UI_TEXT.WIKI.PIN_COLORS.amber, swatchClass: "bg-amber-600"},
-    rose: {label: UI_TEXT.WIKI.PIN_COLORS.rose, swatchClass: "bg-rose-600"},
-};
 
 export interface WikiPinColorSelectorProps {
     id?: string;
@@ -30,32 +20,33 @@ export const WikiPinColorSelector: React.FC<WikiPinColorSelectorProps> = ({
                                                                               value,
                                                                               onChange,
                                                                           }) => {
+    const activeTheme = resolveWikiPinTheme(value);
+
     return (
         <div>
             <span
                 id={`${id}-label`}
                 className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5"
             >
-                {UI_TEXT.WIKI.PIN_COLOR_SELECTOR.LABEL_FORMAT(WIKI_PIN_COLOR_META[value]?.label ?? UI_TEXT.WIKI.PIN_COLORS.navy)}
+                {UI_TEXT.WIKI.PIN_COLOR_SELECTOR.LABEL_FORMAT(activeTheme.label)}
             </span>
             <div
                 role="radiogroup"
                 aria-labelledby={`${id}-label`}
                 className="flex flex-wrap items-center gap-2 py-1"
             >
-                {WIKI_PIN_COLORS.map((color) => {
-                    const meta = WIKI_PIN_COLOR_META[color];
-                    const selected = value === color;
+                {WIKI_PIN_COLOR_OPTIONS.map((theme) => {
+                    const selected = value === theme.id;
                     return (
                         <button
-                            key={color}
+                            key={theme.id}
                             type="button"
                             role="radio"
                             aria-checked={selected}
-                            aria-label={UI_TEXT.WIKI.PIN_COLOR_SELECTOR.OPTION_ARIA(meta.label)}
-                            title={meta.label}
-                            onClick={() => onChange(color)}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${meta.swatchClass} ${
+                            aria-label={UI_TEXT.WIKI.PIN_COLOR_SELECTOR.OPTION_ARIA(theme.label)}
+                            title={theme.label}
+                            onClick={() => onChange(theme.id)}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${theme.swatchClass} ${
                                 selected
                                     ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900 scale-105"
                                     : "opacity-85 hover:opacity-100"

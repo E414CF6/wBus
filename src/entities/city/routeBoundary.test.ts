@@ -4,7 +4,11 @@ import {
     filterRouteNumbersMapByCity,
     filterRoutesByCity,
     getCityBoundaryErrorMessage,
+    HOENGSEONG_CITY_CODE,
     isRouteAllowedInCity,
+    resolveTagoCityCode,
+    SEOUL_CITY_CODE,
+    WONJU_CITY_CODE,
 } from "./routeBoundary";
 
 describe("routeBoundary", () => {
@@ -40,5 +44,12 @@ describe("routeBoundary", () => {
         expect(getCityBoundaryErrorMessage("32020", "WJB258002001")).toContain("Hoengseong");
         expect(getCityBoundaryErrorMessage("32320", "WJB251000036")).toContain("Wonju");
         expect(getCityBoundaryErrorMessage("32020", "WJB251000036")).toBeNull();
+    });
+
+    it("resolves Hoengseong (32320) to Wonju (32020) for MOLIT TAGO queries", () => {
+        expect(resolveTagoCityCode(HOENGSEONG_CITY_CODE)).toBe(WONJU_CITY_CODE);
+        expect(resolveTagoCityCode(WONJU_CITY_CODE)).toBe(WONJU_CITY_CODE);
+        expect(resolveTagoCityCode(SEOUL_CITY_CODE)).toBe(SEOUL_CITY_CODE);
+        expect(resolveTagoCityCode("32010")).toBe("32010");
     });
 });

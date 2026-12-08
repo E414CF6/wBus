@@ -1,7 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {NextRequest} from "next/server";
 import {GET as listWikiGET, POST as createWikiPOST} from "./route";
-import {GET as getWikiGET, PATCH as patchWikiPATCH, PUT as updateWikiPUT} from "./[slug]/route";
+import {DELETE as deleteWikiDELETE, GET as getWikiGET, PATCH as patchWikiPATCH, PUT as updateWikiPUT} from "./[slug]/route";
 import {PATCH as patchWikiPinPATCH} from "./[slug]/pin/route";
 import {POST as revertWikiPOST} from "./[slug]/revert/route";
 import {GET as listDiscussionsGET, POST as createDiscussionPOST} from "./[slug]/discussions/route";
@@ -145,6 +145,40 @@ describe("wiki API routes", () => {
         expect(mockWikiServer.createWikiPage).not.toHaveBeenCalled();
     });
 
+    it("exempts authorized admins from rate limit on POST /api/wiki", async () => {
+        mockWikiServer.isWikiAdminAuthorized.mockReturnValue(true);
+        mockWikiServer.createWikiPage.mockResolvedValue({
+            slug: "관리자 문서",
+            title: "관리자 문서",
+            subtitle: "",
+            pinColor: "navy",
+            tags: [],
+            version: 1,
+            createdAt: "2026-03-01T00:00:00.000Z",
+            updatedAt: "2026-03-01T00:00:00.000Z",
+            lastEditor: {nickname: "관리자", editorId: "ed-test"},
+            markdownBody: "",
+        });
+
+        const req = new NextRequest("http://localhost/api/wiki", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer admin-token",
+            },
+            body: JSON.stringify({
+                title: "관리자 문서",
+                pinColor: "navy",
+                nickname: "관리자",
+            }),
+        });
+
+        const res = await createWikiPOST(req);
+        expect(res.status).toBe(201);
+        expect(mockWikiServer.enforceWikiRateLimit).not.toHaveBeenCalled();
+        expect(mockWikiServer.createWikiPage).toHaveBeenCalledTimes(1);
+    });
+
     it("forwards 409 conflict payload on PUT /api/wiki/[slug]", async () => {
         mockWikiServer.saveWikiPageEdit.mockRejectedValue(
             new mockWikiServer.WikiServiceError("편집 충돌", 409, {currentVersion: 5}),
@@ -234,6 +268,30 @@ describe("wiki API routes", () => {
         });
         const res = await patchWikiPATCH(req, {params: Promise.resolve({slug: "테스트 문서"})});
         expect(res.status).toBe(401);
+    });
+
+    it("returns 400 for invalid slug on PATCH and DELETE /api/wiki/[slug]", async () => {
+        mockWikiServer.isWikiAdminAuthorized.mockReturnValue(true);
+
+        const patchReq = new NextRequest("http://localhost/api/wiki/edit", {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer admin-token",
+            },
+            body: JSON.stringify({isProtected: true}),
+        });
+        const patchRes = await patchWikiPATCH(patchReq, {params: Promise.resolve({slug: "edit"})});
+        expect(patchRes.status).toBe(400);
+        expect(mockWikiServer.setWikiPageProtection).not.toHaveBeenCalled();
+
+        const deleteReq = new NextRequest("http://localhost/api/wiki/edit", {
+            method: "DELETE",
+            headers: {Authorization: "Bearer admin-token"},
+        });
+        const deleteRes = await deleteWikiDELETE(deleteReq, {params: Promise.resolve({slug: "edit"})});
+        expect(deleteRes.status).toBe(400);
+        expect(mockWikiServer.deleteWikiPage).not.toHaveBeenCalled();
     });
 
     it("reverts wiki page on POST /api/wiki/[slug]/revert", async () => {

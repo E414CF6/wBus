@@ -1,5 +1,8 @@
-import type {WikiPinColor} from "@entities/wiki";
 import {UI_TEXT} from "@shared/config/locale";
+import {WIKI_PIN_COLORS} from "./schemas";
+import type {WikiPinColor} from "./types";
+
+export type {WikiPinColor};
 
 export interface WikiPinColorTheme {
     id: WikiPinColor;
@@ -86,7 +89,11 @@ export const WIKI_PIN_COLOR_THEMES: Record<WikiPinColor, WikiPinColorTheme> = {
     },
 };
 
-export const WIKI_PIN_COLOR_LIST: WikiPinColorTheme[] = Object.values(WIKI_PIN_COLOR_THEMES);
+export const WIKI_PIN_COLOR_OPTIONS: readonly WikiPinColorTheme[] = WIKI_PIN_COLORS.map(
+    (color) => WIKI_PIN_COLOR_THEMES[color],
+);
+
+export const WIKI_PIN_COLOR_LIST: readonly WikiPinColorTheme[] = WIKI_PIN_COLOR_OPTIONS;
 
 export function resolveWikiPinTheme(color?: WikiPinColor | null): WikiPinColorTheme {
     if (color && color in WIKI_PIN_COLOR_THEMES) {

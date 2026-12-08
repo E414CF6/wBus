@@ -115,26 +115,6 @@ export const RouteDatasetSchema = z.object({
     routes: z.array(ScheduleBusRouteSchema),
 });
 
-export const GeoPolylineSchema = z.object({
-    route_id: z.string().min(1),
-    route_no: z.string().min(1),
-    stops_count: z.number().nonnegative(),
-    total_dist: z.number().nonnegative(),
-    up_polyline: z.array(z.tuple([z.number(), z.number()])),
-    down_polyline: z.array(z.tuple([z.number(), z.number()])),
-    stops: z.array(
-        z.object({
-            id: z.string(),
-            name: z.string(),
-            ord: z.number(),
-            ud: z.number(),
-            lat: z.number().optional(),
-            lon: z.number().optional(),
-            nodeno: z.union([z.string(), z.number()]).optional(),
-        }).passthrough()
-    ).min(1),
-}).passthrough();
-
 /**
  * Validates and normalizes an array of raw items against a Zod schema,
  * silently dropping invalid entries while preserving valid records.

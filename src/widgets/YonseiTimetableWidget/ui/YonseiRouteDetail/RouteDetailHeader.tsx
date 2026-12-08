@@ -11,7 +11,6 @@ import {getRouteBadgeGradient} from "../../utils/footnoteUtils";
 interface RouteDetailHeaderProps {
     targetRouteNo: string;
     locationLabel: string;
-    isSingleSchedule: boolean;
     onClose: () => void;
     onSelectMapRoute?: (routeName: string) => void;
     currentHourStr?: string;
@@ -21,7 +20,6 @@ interface RouteDetailHeaderProps {
 export const RouteDetailHeader: React.FC<RouteDetailHeaderProps> = ({
                                                                         targetRouteNo,
                                                                         locationLabel,
-                                                                        isSingleSchedule: _isSingleSchedule,
                                                                         onClose,
                                                                         onSelectMapRoute,
                                                                         currentHourStr,

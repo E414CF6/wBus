@@ -22,19 +22,10 @@ export interface HourlyRow {
     vacationMinutes: MinuteItem[];
 }
 
-export interface SelectedFootnoteInfo {
-    num: number;
-    symbol: string;
-    noteText: string;
-    count: number;
-}
-
 export interface YonseiRouteDetailModalProps {
     route: BusRoute | null;
     allYonseiRoutes?: BusRoute[];
     onClose: () => void;
-    isBookmarked?: boolean;
-    onToggleBookmark?: (routeId: string) => void;
     onSelectMapRoute?: (routeName: string) => void;
     currentTime?: Date;
 }

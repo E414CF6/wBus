@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {createApiHandler} from "./createApiHandler";
-import {invalidateCacheByPrefix, setCached} from "@shared/cache";
+import {invalidateCacheByPrefix, setCached} from "@shared/cache/server";
 
 describe("createApiHandler hardening", () => {
     beforeEach(() => {
@@ -53,5 +53,29 @@ describe("createApiHandler hardening", () => {
         expect(body.meta?.degraded).toBe(true);
         expect(res.headers.get("X-Cache-Degraded")).toBe("true");
         expect(res.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    it("parses request URL once and injects ctx.url and ctx.searchParams to callbacks", async () => {
+        const seenCities: string[] = [];
+        const handler = createApiHandler<string>({
+            paramKey: "id",
+            cacheKey: (id, ctx) => {
+                const city = ctx.searchParams.get("cityCode") ?? "32020";
+                seenCities.push(city);
+                return `handler-test:${city}:${id}`;
+            },
+            fetcher: async (id, ctx) => `${ctx.url.pathname}:${ctx.searchParams.get("cityCode")}:${id}`,
+            ttl: (_id, ctx) => (ctx.searchParams.get("cityCode") === "11000" ? 15 : 30),
+            errorMessage: "Failed",
+            loggerPrefix: "/test",
+        });
+
+        const req = new Request("http://localhost/api/test/r1?cityCode=11000");
+        const res = await handler(req, {params: Promise.resolve({id: "r1"})});
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.data).toBe("/api/test/r1:11000:r1");
+        expect(seenCities).toEqual(["11000"]);
     });
 });

@@ -12,7 +12,14 @@ import {
     Send,
     User,
 } from "lucide-react";
-import {useWikiDiscussions, type WikiDiscussionStatus, type WikiDiscussionThread,} from "@entities/wiki";
+import {
+    createWikiDiscussion,
+    createWikiDiscussionComment,
+    updateWikiDiscussionStatus,
+    useWikiDiscussions,
+    type WikiDiscussionStatus,
+    type WikiDiscussionThread,
+} from "@entities/wiki";
 import {LOCALE, UI_TEXT} from "@shared/config/locale";
 import {WikiMarkdownRenderer} from "./WikiMarkdownRenderer";
 
@@ -85,25 +92,20 @@ export const WikiDiscussionPanel: React.FC<WikiDiscussionPanelProps> = ({
         setIsSubmittingThread(true);
         setComposerError(null);
         try {
-            const res = await fetch(`/api/wiki/${encodeURIComponent(slug)}/discussions`, {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({
+            const createdThread = await createWikiDiscussion(
+                slug,
+                {
                     title: newTitle.trim(),
                     body: newBody.trim(),
                     nickname: nickname.trim(),
                     website: honeypot,
-                }),
-            });
-            const body = await res.json().catch(() => null);
-            if (!res.ok) {
-                setComposerError(body?.error || UI_TEXT.WIKI.DISCUSSION.CREATE_FAILED_STATUS(res.status));
-                return;
-            }
+                },
+                {revalidate: false},
+            );
             if (nickname.trim()) {
                 onSaveNickname(nickname.trim());
             }
-            const createdId = body?.thread?.id as number | undefined;
+            const createdId = createdThread?.id;
             setNewTitle("");
             setNewBody("");
             setNewBodyPreview(false);
@@ -133,26 +135,16 @@ export const WikiDiscussionPanel: React.FC<WikiDiscussionPanelProps> = ({
         });
 
         try {
-            const res = await fetch(
-                `/api/wiki/${encodeURIComponent(slug)}/discussions/${threadId}/comments`,
+            await createWikiDiscussionComment(
+                slug,
+                threadId,
                 {
-                    method: "POST",
-                    headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({
-                        body: replyText,
-                        nickname: nickname.trim(),
-                        website: honeypot,
-                    }),
+                    body: replyText,
+                    nickname: nickname.trim(),
+                    website: honeypot,
                 },
+                {revalidate: false},
             );
-            const body = await res.json().catch(() => null);
-            if (!res.ok) {
-                setThreadErrors((prev) => ({
-                    ...prev,
-                    [threadId]: body?.error || UI_TEXT.WIKI.DISCUSSION.REPLY_FAILED_STATUS(res.status),
-                }));
-                return;
-            }
             if (nickname.trim()) {
                 onSaveNickname(nickname.trim());
             }
@@ -182,25 +174,15 @@ export const WikiDiscussionPanel: React.FC<WikiDiscussionPanelProps> = ({
         });
 
         try {
-            const res = await fetch(
-                `/api/wiki/${encodeURIComponent(slug)}/discussions/${thread.id}`,
+            await updateWikiDiscussionStatus(
+                slug,
+                thread.id,
                 {
-                    method: "PATCH",
-                    headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({
-                        status: nextStatus,
-                        nickname: nickname.trim(),
-                    }),
+                    status: nextStatus,
+                    nickname: nickname.trim(),
                 },
+                {revalidate: false},
             );
-            const body = await res.json().catch(() => null);
-            if (!res.ok) {
-                setThreadErrors((prev) => ({
-                    ...prev,
-                    [thread.id]: body?.error || UI_TEXT.WIKI.DISCUSSION.STATUS_FAILED_STATUS(res.status),
-                }));
-                return;
-            }
             if (nickname.trim()) {
                 onSaveNickname(nickname.trim());
             }

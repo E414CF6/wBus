@@ -4,7 +4,7 @@ import useSWR from "swr";
 import {useCallback, useEffect, useState} from "react";
 
 import type {BusCacheData, CacheMetadata, ScheduleApiResponse} from "./types";
-import {idbGet, idbSet} from "@shared/cache/idbStorage";
+import {idbGet, idbSet} from "@shared/cache/browser";
 import {STORAGE_KEYS} from "@shared/config/env";
 import {UI_TEXT} from "@shared/config/locale";
 

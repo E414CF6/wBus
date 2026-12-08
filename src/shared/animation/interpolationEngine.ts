@@ -12,6 +12,7 @@ import {
     MIN_MOVING_VELOCITY,
     POST_TARGET_VELOCITY_RATIO,
     PREDICTIVE_LATENCY_LEAD_MS,
+    STATIONARY_CONFIRM_MS,
     STOP_DECEL_ZONE,
     STOP_DWELL_MS,
     STOP_DWELL_PROXIMITY,
@@ -21,6 +22,74 @@ import {
 } from "./constants";
 import {computeCumulativeDistances, polylineScalarDist, positionFromSegT, scalarToSegT,} from "./scalarGeometry";
 import {getStopSpeedMultiplier} from "./speedModulation";
+
+export const DEFAULT_ANIMATION_DURATION_MS = 4000;
+export const DEFAULT_POLLING_INTERVAL_MS = 10000;
+
+export interface AnimationTimingConfig {
+    enabled: boolean;
+    catchupTauMs: number;
+    stationaryConfirmMs: number;
+    deadReckoningCruiseMs: number;
+}
+
+export function resolveAnimationTiming(
+    duration: number = DEFAULT_ANIMATION_DURATION_MS,
+    pollingIntervalMs: number = DEFAULT_POLLING_INTERVAL_MS
+): AnimationTimingConfig {
+    const safeDuration = Number.isFinite(duration) ? duration : DEFAULT_ANIMATION_DURATION_MS;
+    const safePollingMs =
+        Number.isFinite(pollingIntervalMs) && pollingIntervalMs > 0
+            ? pollingIntervalMs
+            : DEFAULT_POLLING_INTERVAL_MS;
+
+    const enabled = safeDuration > 0;
+    const durationScale = enabled ? safeDuration / DEFAULT_ANIMATION_DURATION_MS : 0;
+    const catchupTauMs = enabled
+        ? Math.max(80, Math.min(2000, Math.round(CATCHUP_TAU_MS * durationScale)))
+        : 0;
+
+    return {
+        enabled,
+        catchupTauMs,
+        stationaryConfirmMs: Math.max(STATIONARY_CONFIRM_MS, safePollingMs * 2),
+        deadReckoningCruiseMs: Math.max(DEAD_RECKONING_CRUISE_MS, safePollingMs * 3),
+    };
+}
+
+export function resolveImmediateSnapState(
+    targetPosition: Coordinate,
+    targetAngle: number,
+    polyline: Coordinate[],
+    options: {
+        shouldSnap: boolean;
+        snapIndexHint?: number | null;
+        snapIndexRange?: number;
+        existingCumDist?: number[];
+    }
+): { position: Coordinate; angle: number; rawDist: number; cumDist: number[] } {
+    if (options.shouldSnap && polyline.length >= 2) {
+        const snapped = computeInitialSnappedState(targetPosition, targetAngle, polyline, {
+            snapIndexHint: options.snapIndexHint,
+            snapIndexRange: options.snapIndexRange,
+            dataDelayMs: 0,
+            existingCumDist: options.existingCumDist,
+        });
+        return {
+            position: snapped.position,
+            angle: snapped.angle,
+            rawDist: snapped.rawDist,
+            cumDist: snapped.cumDist,
+        };
+    }
+
+    return {
+        position: targetPosition,
+        angle: targetAngle,
+        rawDist: 0,
+        cumDist: options.existingCumDist ?? [],
+    };
+}
 
 export interface InitialSnapResult {
     position: Coordinate;
@@ -103,8 +172,15 @@ export function stepAnimationFrame(
     polyline: Coordinate[],
     cumDist: number[],
     stopDists: number[],
-    now: number
+    now: number,
+    timing?: Pick<AnimationTimingConfig, "catchupTauMs" | "deadReckoningCruiseMs">
 ): StepFrameResult {
+    const catchupTauMs = timing?.catchupTauMs && timing.catchupTauMs > 0 ? timing.catchupTauMs : CATCHUP_TAU_MS;
+    const deadReckoningCruiseMs =
+        timing?.deadReckoningCruiseMs && timing.deadReckoningCruiseMs > 0
+            ? timing.deadReckoningCruiseMs
+            : DEAD_RECKONING_CRUISE_MS;
+
     const dt = rt.lastFrame > 0 ? now - rt.lastFrame : 0;
     rt.lastFrame = now;
     const clampedDt = Math.min(dt, MAX_DT_MS);
@@ -137,8 +213,8 @@ export function stepAnimationFrame(
 
     const timeSinceLastData = rt.lastDataTime > 0 ? now - rt.lastDataTime : 0;
     let deadReckoningFactor = 1.0;
-    if (timeSinceLastData > DEAD_RECKONING_CRUISE_MS) {
-        const over = timeSinceLastData - DEAD_RECKONING_CRUISE_MS;
+    if (timeSinceLastData > deadReckoningCruiseMs) {
+        const over = timeSinceLastData - deadReckoningCruiseMs;
         deadReckoningFactor = Math.max(0, 1 - over / DEAD_RECKONING_FADEOUT_MS);
     }
 
@@ -180,7 +256,7 @@ export function stepAnimationFrame(
 
             if (gap > 0) {
                 const baseVelocity = activeV * deadReckoningFactor * stopMult;
-                const linearBoost = gap / CATCHUP_TAU_MS;
+                const linearBoost = gap / catchupTauMs;
                 const surgeBoost = Math.max(0, (gap - 0.0001) * 0.002);
                 const catchupVelocity = Math.min(linearBoost + surgeBoost, MAX_CATCHUP_VELOCITY);
                 effectiveVelocity = Math.min(MAX_CATCHUP_VELOCITY, baseVelocity + catchupVelocity);

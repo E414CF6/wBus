@@ -5,6 +5,7 @@ import {Bus, Clock, MapPin, Search, X} from "lucide-react";
 import {getRouteMeta, useRecentRoutes, useRouteBookmarks} from "@entities/route";
 import {UI_TEXT} from "@shared/config/locale";
 import {useAppMapContext} from "@shared/context/AppMapContext";
+import {useMapUIActions} from "@shared/context/MapUIContext";
 import {useCityContext} from "@entities/city";
 import {useCityRoutes} from "@entities/route/hooks";
 import {useBusStop, useFavoriteStops} from "@entities/station/hooks";
@@ -21,7 +22,6 @@ interface RouteSelectModalProps {
     allRoutes: string[];
     selectedRoute: string;
     onSelectRoute: (routeName: string) => void;
-    recentRoutes?: string[];
 }
 
 export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
@@ -33,6 +33,7 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
                                                                   }) => {
     const {currentCity} = useCityContext();
     const {map} = useAppMapContext();
+    const {focusStop} = useMapUIActions();
 
     const {routes: cityRoutes = []} = useCityRoutes(currentCity.code);
     const {favoriteStops, isFavoriteStop, toggleFavoriteStop} = useFavoriteStops(currentCity.code);
@@ -86,12 +87,10 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
             if (!isDesktopViewport()) {
                 markModalReplacing("route");
             }
-            if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("wbus:focus-stop", {detail: stop}));
-            }
+            focusStop(stop);
             onClose();
         },
-        [map, onClose]
+        [map, focusStop, onClose]
     );
 
     useEffect(() => {
@@ -229,7 +228,7 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
 
             {!searchQuery && validRecentRoutes.length > 0 && (
                 <div
-                    className="px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto custom-scrollbar-hidden shrink-0 border-b border-black/5 dark:border-white/5 bg-slate-50/60 dark:bg-white/[0.02]">
+                    className="px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0 border-b border-black/5 dark:border-white/5 bg-slate-50/60 dark:bg-white/[0.02]">
                     <div
                         className="flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
                         <Clock className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400"/>
@@ -259,7 +258,7 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
 
             {!searchQuery && (
                 <div
-                    className="px-4 sm:px-6 py-2.5 flex items-center gap-1.5 overflow-x-auto custom-scrollbar-hidden shrink-0 border-b border-black/5 dark:border-white/5">
+                    className="px-4 sm:px-6 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 border-b border-black/5 dark:border-white/5">
                     {categories.map((cat) => {
                         const Icon = cat.icon;
                         const isActive = effectiveCategory === cat.id;

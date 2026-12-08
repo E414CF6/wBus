@@ -1,4 +1,4 @@
-import type {RawCityRoute, RawNearbyStop} from "../publicApi";
+import type {RawCityRoute, RawNearbyStop} from "../tago/tagoTypes";
 import {UI_TEXT} from "@shared/config/locale";
 import {fetchTopisJson, SBUS_WEB_BASE, SEOUL_CITY_CODE} from "./seoulClient";
 import {mapSeoulRouteType} from "./seoulParser";

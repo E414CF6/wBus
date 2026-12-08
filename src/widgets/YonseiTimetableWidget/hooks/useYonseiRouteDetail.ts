@@ -1,7 +1,7 @@
-import {parseTimeToMinutes} from "@shared/lib/timeUtils";
+import {parseTimeToMinutes} from "@shared/utils/time";
 import type {BusRoute} from "@entities/schedule";
 import {useMemo} from "react";
-import type {HourlyRow, MinuteItem, SelectedFootnoteInfo} from "../types";
+import type {HourlyRow, MinuteItem} from "../types";
 import {getFootnoteSymbol} from "../utils/footnoteUtils";
 
 interface UseYonseiRouteDetailOptions {
@@ -9,7 +9,6 @@ interface UseYonseiRouteDetailOptions {
     allYonseiRoutes?: BusRoute[];
     tableSearch: string;
     now: Date;
-    selectedFootnote: number | null;
 }
 
 export function computeDualHourlyTimetable({
@@ -150,7 +149,7 @@ export function computeDualHourlyTimetable({
 }
 
 export function useYonseiRouteDetail({
-                                         route, allYonseiRoutes, tableSearch, now, selectedFootnote,
+                                         route, allYonseiRoutes, tableSearch, now,
                                      }: UseYonseiRouteDetailOptions) {
     const currentHourStr = useMemo(() => {
         return String(now.getHours()).padStart(2, "0");
@@ -232,30 +231,11 @@ export function useYonseiRouteDetail({
         return counts;
     }, [dualHourlyTimetable, isSingleSchedule]);
 
-    // Active selected footnote details
-    const selectedFootnoteInfo: SelectedFootnoteInfo | null = useMemo(() => {
-        if (!selectedFootnote) return null;
-        for (const [noteText, num] of footnoteMap.entries()) {
-            if (num === selectedFootnote) {
-                return {
-                    num,
-                    symbol: getFootnoteSymbol(num),
-                    noteText,
-                    count: footnoteCounts.get(num) || 0,
-                };
-            }
-        }
-        return null;
-    }, [selectedFootnote, footnoteMap, footnoteCounts]);
-
     return {
         currentHourStr,
-        weekdayRoute,
-        vacationRoute,
         footnoteMap,
         dualHourlyTimetable,
         isSingleSchedule,
         footnoteCounts,
-        selectedFootnoteInfo,
     };
 }

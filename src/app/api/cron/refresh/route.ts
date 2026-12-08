@@ -1,8 +1,8 @@
-import {revalidatePath} from "next/cache";
 import {type NextRequest, NextResponse} from "next/server";
 
 import {refreshRouteData} from "@entities/route/server";
 import {invalidateScheduleTag, refreshSchedule} from "@entities/schedule/server";
+import {createUnauthorizedAdminResponse, isAdminOrCronAuthorized, NO_STORE_HEADERS} from "@shared/api/adminAuth";
 import {UI_TEXT} from "@shared/config/locale";
 
 export const dynamic = "force-dynamic";
@@ -17,17 +17,8 @@ export const maxDuration = 60;
 async function handleUnifiedCron(request: NextRequest) {
     const startTime = Date.now();
     try {
-        const cronSecret = process.env.CRON_SECRET || process.env.ADMIN_KEY;
-        const authHeader = request.headers.get("authorization");
-        const isAuthorized = cronSecret
-            ? authHeader === `Bearer ${cronSecret}`
-            : process.env.NODE_ENV === "development";
-
-        if (!isAuthorized) {
-            return NextResponse.json(
-                {success: false, error: UI_TEXT.API.AUTH_REQUIRED},
-                {status: 401}
-            );
+        if (!isAdminOrCronAuthorized(request)) {
+            return createUnauthorizedAdminResponse();
         }
 
         const searchParams = request.nextUrl.searchParams;
@@ -56,7 +47,6 @@ async function handleUnifiedCron(request: NextRequest) {
             if (res.refreshed) {
                 try {
                     invalidateScheduleTag();
-                    revalidatePath("/api/schedule");
                 } catch (revalErr) {
                     console.warn("[CronRefresh] Schedule revalidate error:", revalErr);
                 }
@@ -105,13 +95,7 @@ async function handleUnifiedCron(request: NextRequest) {
                 routes: routeResult,
                 elapsedMs: Date.now() - startTime,
             },
-            {
-                headers: {
-                    "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0",
-                    Pragma: "no-cache",
-                    Expires: "0",
-                },
-            }
+            {headers: NO_STORE_HEADERS}
         );
     } catch (error) {
         console.error("API /api/cron/refresh error:", error);

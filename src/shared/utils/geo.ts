@@ -1,4 +1,9 @@
-export type Coordinate = [number, number];
+/** Geographic coordinate ordered as [latitude, longitude]. */
+export type LatLngTuple = [number, number];
+/** Canonical [lat, lng] coordinate tuple used across map calculations. */
+export type Coordinate = LatLngTuple;
+/** GeoJSON / MapLibre coordinate ordered as [longitude, latitude]. */
+export type LngLatTuple = [number, number];
 
 type CoordinateLike = { readonly 0: number; readonly 1: number; readonly length: number };
 
@@ -130,16 +135,4 @@ function clamp(value: number, min: number, max: number): number {
 
 export function isFiniteNumber(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value);
-}
-
-/**
- * Checks if a [lat, lng] coordinate is within a bounding box [[minLng, minLat], [maxLng, maxLat]]
- */
-export function isCoordinateWithinBounds(
-    coord: CoordinateLike,
-    bounds: readonly [readonly [number, number], readonly [number, number]]
-): boolean {
-    const [lat, lng] = [coord[0], coord[1]];
-    const [[minLng, minLat], [maxLng, maxLat]] = bounds;
-    return lng >= minLng && lng <= maxLng && lat >= minLat && lat <= maxLat;
 }

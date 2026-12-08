@@ -1,19 +1,25 @@
 import type {ShuttleInboundItem, ShuttleOutboundItem, ShuttleStopLocation} from "@entities/schedule";
+import type {
+    WikiDiffStats,
+    WikiEditorInfo,
+    WikiFieldsPatch,
+    WikiMarkdownPatch,
+    WikiMarkdownPatchOp,
+    WikiPageDocument,
+    WikiPinColor,
+    WikiRevisionDelta,
+} from "@shared/db/schema";
 
-export type WikiPinColor =
-    | "navy"
-    | "blue"
-    | "emerald"
-    | "teal"
-    | "indigo"
-    | "violet"
-    | "amber"
-    | "rose";
-
-export interface WikiEditorInfo {
-    nickname: string;
-    editorId: string;
-}
+export type {
+    WikiDiffStats,
+    WikiEditorInfo,
+    WikiFieldsPatch,
+    WikiMarkdownPatch,
+    WikiMarkdownPatchOp,
+    WikiPageDocument,
+    WikiPinColor,
+    WikiRevisionDelta,
+};
 
 export interface WikiLinkedRoute {
     routeNo: string;
@@ -45,28 +51,6 @@ export interface WikiShuttleBlock {
     inbound_to_campus: ShuttleInboundItem[];
     outbound_from_campus: ShuttleOutboundItem[];
     guidelines: string[];
-}
-
-export interface WikiPageDocument {
-    slug: string;
-    title: string;
-    subtitle: string;
-    pinColor: WikiPinColor;
-    lat?: number;
-    lng?: number;
-    tags: string[];
-    version: number;
-    createdAt: string;
-    updatedAt: string;
-    lastEditor: WikiEditorInfo;
-    isProtected?: boolean;
-    markdownBody: string;
-}
-
-export interface WikiDiffStats {
-    added: number;
-    removed: number;
-    structuredChanges: string[];
 }
 
 export interface WikiRevision {
@@ -117,29 +101,6 @@ export interface WikiRecentChangeItem {
     editor: WikiEditorInfo;
     createdAt: string;
     diffStats: WikiDiffStats;
-}
-
-export type WikiMarkdownPatchOp =
-    | { op: "keep"; count: number }
-    | { op: "del"; count: number }
-    | { op: "ins"; lines: string[] };
-
-export interface WikiMarkdownPatch {
-    ops: WikiMarkdownPatchOp[];
-}
-
-export interface WikiFieldsPatch {
-    title?: string;
-    subtitle?: string;
-    pinColor?: WikiPinColor;
-    lat?: number | null;
-    lng?: number | null;
-    tags?: string[];
-}
-
-export interface WikiRevisionDelta {
-    markdownPatch?: WikiMarkdownPatch;
-    fieldsPatch?: WikiFieldsPatch;
 }
 
 export interface WikiIndexData {

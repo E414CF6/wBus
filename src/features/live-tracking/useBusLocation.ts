@@ -58,5 +58,3 @@ export function useBusLocationData(
 
     return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_STATE);
 }
-
-export const useBusLocation = useBusLocationData;

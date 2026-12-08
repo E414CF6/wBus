@@ -21,24 +21,16 @@ import {useSchedule} from "@entities/schedule/hooks";
 interface YonseiTimetableWidgetProps {
     onSelectMapRoute?: (routeName: string) => void;
     onGoToMap?: () => void;
-    isEmbedded?: boolean;
     dayMode?: "AUTO" | "WEEKDAY" | "VACATION";
-    onDayModeChange?: (mode: "AUTO" | "WEEKDAY" | "VACATION") => void;
 }
 
 export default function YonseiTimetableWidget({
                                                   onSelectMapRoute,
                                                   onGoToMap,
-                                                  isEmbedded: _isEmbedded = false,
-                                                  dayMode: externalDayMode,
-                                                  onDayModeChange: _onDayModeChange,
+                                                  dayMode = "AUTO",
                                               }: YonseiTimetableWidgetProps) {
     const {routes, meta, isLoading, isRefreshing, refresh, refreshToast, clearRefreshToast} = useSchedule();
     const [currentTime, setCurrentTime] = useState<Date>(() => new Date());
-
-    // Internal dayMode if not controlled externally
-    const [internalDayMode] = useState<"AUTO" | "WEEKDAY" | "VACATION">("AUTO");
-    const dayMode = externalDayMode ?? internalDayMode;
 
     // Modals
     const [selectedRoute, setSelectedRoute] = useState<BusRoute | null>(null);

@@ -1,11 +1,10 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {artifactStore} from "./artifactStore";
 
-const {mockBlobGet, mockBlobHead, mockBlobPut, mockBlobDel, mockFs} = vi.hoisted(() => ({
+const {mockBlobGet, mockBlobHead, mockBlobPut, mockFs} = vi.hoisted(() => ({
     mockBlobGet: vi.fn(),
     mockBlobHead: vi.fn(),
     mockBlobPut: vi.fn(),
-    mockBlobDel: vi.fn(),
     mockFs: {
         existsSync: vi.fn(),
         statSync: vi.fn(),
@@ -19,7 +18,6 @@ vi.mock("@vercel/blob", () => ({
     get: mockBlobGet,
     head: mockBlobHead,
     put: mockBlobPut,
-    del: mockBlobDel,
 }));
 
 vi.mock("fs", () => ({

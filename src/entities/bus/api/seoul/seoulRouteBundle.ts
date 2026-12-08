@@ -1,8 +1,8 @@
-import {getCachedOrFetch, setCached, trackBackgroundPromise} from "@shared/cache";
+import {getCachedOrFetch, setCached, trackBackgroundPromise} from "@shared/cache/server";
 import {artifactStore} from "@shared/cache/artifactStore";
 import {calculatePolylineMeters} from "@entities/route/polylineChunker";
-import type {GeoPolyline} from "@entities/route/types";
-import type {RawBusStop} from "../publicApi";
+import type {GeoPolyline} from "@shared/types/transit";
+import type {RawBusStop} from "../tago/tagoTypes";
 import {fetchTopisJson, SBUS_WEB_BASE, SEOUL_CITY_CODE} from "./seoulClient";
 import type {SeoulBusPosItem} from "./seoulParser";
 

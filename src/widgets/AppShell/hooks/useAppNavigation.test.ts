@@ -1,6 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {getBookmarkStorageKey, getRecentRoutesStorageKey} from "@shared/config/env";
-import {buildMapUrl, resolveInitialViewTab, YONSEI_PAGE_QUERY} from "./useAppNavigation";
+import {buildMapUrl} from "@shared/utils/navigationUrl";
+import {resolveInitialViewTab, YONSEI_PAGE_QUERY} from "./useAppNavigation";
 
 describe("buildMapUrl", () => {
     it("preserves route=0 with cityCode parameter correctly", () => {

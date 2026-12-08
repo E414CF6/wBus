@@ -101,26 +101,6 @@ export class CacheManager<T> {
     }
 
     /**
-     * Check if a non-expired key exists in the cache
-     */
-    // noinspection JSUnusedGlobalSymbols
-    has(key: string): boolean {
-        const entry = this.cache.get(key);
-        if (entry !== undefined) {
-            if (entry.expiresAt !== null && Date.now() > entry.expiresAt) {
-                this.cache.delete(key);
-                this.removeFromStorage(key);
-                return false;
-            }
-            return true;
-        }
-        if (this.storagePrefix) {
-            return this.readFromStorage(key) !== null;
-        }
-        return false;
-    }
-
-    /**
      * Delete a specific key from the cache
      */
     // noinspection JSUnusedGlobalSymbols
@@ -137,42 +117,6 @@ export class CacheManager<T> {
         this.cache.clear();
         this.pendingRequests.clear();
         this.clearStorage();
-    }
-
-    /**
-     * Clear all cache except for specified keys
-     * @internal Used for selective cache management
-     */
-    // noinspection JSUnusedGlobalSymbols
-    clearExcept(keysToKeep: string[]): void {
-        const keepSet = new Set(keysToKeep);
-        for (const key of this.cache.keys()) {
-            if (!keepSet.has(key)) {
-                this.cache.delete(key);
-            }
-        }
-        for (const key of this.pendingRequests.keys()) {
-            if (!keepSet.has(key)) {
-                this.pendingRequests.delete(key);
-            }
-        }
-        if (this.storagePrefix && typeof window !== "undefined") {
-            try {
-                const toRemove: string[] = [];
-                for (let i = 0; i < localStorage.length; i++) {
-                    const storageKey = localStorage.key(i);
-                    if (storageKey && storageKey.startsWith(this.storagePrefix)) {
-                        const rawKey = storageKey.slice(this.storagePrefix.length);
-                        if (!keepSet.has(rawKey)) {
-                            toRemove.push(storageKey);
-                        }
-                    }
-                }
-                for (const k of toRemove) localStorage.removeItem(k);
-            } catch {
-                // Ignore storage errors
-            }
-        }
     }
 
     /**
@@ -221,25 +165,8 @@ export class CacheManager<T> {
      * Get cache size
      * @internal Used for monitoring and testing
      */
-    // noinspection JSUnusedGlobalSymbols
-    size(): number {
+    get size(): number {
         return this.cache.size;
-    }
-
-    /**
-     * Get cache statistics for monitoring
-     * @internal Used for debugging and performance monitoring
-     */
-    // noinspection JSUnusedGlobalSymbols
-    getStats(): {
-        size: number; maxSize: number; pendingRequests: number; utilizationPercent: number;
-    } {
-        return {
-            size: this.cache.size,
-            maxSize: this.maxSize,
-            pendingRequests: this.pendingRequests.size,
-            utilizationPercent: Math.round((this.cache.size / this.maxSize) * 100),
-        };
     }
 
     /**

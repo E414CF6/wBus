@@ -1,6 +1,6 @@
 "use client";
 
-import React, {useCallback, useState, useSyncExternalStore} from "react";
+import React, {useCallback, useState} from "react";
 import {useTheme} from "next-themes";
 import {
     ArrowLeft,
@@ -17,8 +17,9 @@ import {
     Sun,
 } from "lucide-react";
 
-import {NATIONWIDE_CITIES, useCityContext} from "@entities/city";
-import {ToggleSwitch} from "@features/settings/ToggleSwitch";
+import {NATIONWIDE_CITIES} from "@entities/city";
+import {ToggleSwitch} from "@shared/ui/ToggleSwitch";
+import {useIsClient} from "@shared/ui/useIsClient";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
 import {applyThemePreference, Modal, type ThemePreference} from "@shared/ui";
 import {triggerHaptic} from "@shared/utils/haptics";
@@ -27,14 +28,10 @@ import {UI_TEXT} from "@shared/config/locale";
 const TOTAL_STEPS = UI_TEXT.ONBOARDING.STEPS.length;
 const STEP_META = UI_TEXT.ONBOARDING.STEPS;
 
-const emptySubscribe = () => () => {
-};
-
 export const OnboardingModal: React.FC = () => {
     const {isOnboardingOpen, closeOnboarding, settings, updateSettings} = useAppSettings();
-    const {setIsAutoDetectEnabled} = useCityContext();
     const {theme, setTheme} = useTheme();
-    const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+    const mounted = useIsClient();
 
     const [step, setStep] = useState(0);
     const [prevIsOpen, setPrevIsOpen] = useState(isOnboardingOpen);
@@ -301,7 +298,6 @@ export const OnboardingModal: React.FC = () => {
                                     onChange={(next) => {
                                         triggerHaptic("selection");
                                         updateSettings({autoDetectCity: next});
-                                        setIsAutoDetectEnabled(next);
                                     }}
                                     ariaLabel={UI_TEXT.ONBOARDING.AUTO_DETECT_ARIA}
                                 />

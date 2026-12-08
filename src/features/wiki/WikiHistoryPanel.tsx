@@ -2,7 +2,7 @@
 
 import React, {useMemo, useState} from "react";
 import {Clock, FileDiff, History, RotateCcw, User} from "lucide-react";
-import {computeLineDiff, computeStructuredChanges, useWikiRevisions} from "@entities/wiki";
+import {computeLineDiff, computeStructuredChanges, revertWikiPage, useWikiRevisions} from "@entities/wiki";
 import {LOCALE, UI_TEXT} from "@shared/config/locale";
 
 export interface WikiHistoryPanelProps {
@@ -68,21 +68,12 @@ export const WikiHistoryPanel: React.FC<WikiHistoryPanelProps> = ({
         setRevertingVersion(targetVersion);
         setRevertError(null);
         try {
-            const res = await fetch(`/api/wiki/${encodeURIComponent(slug)}/revert`, {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({
-                    targetVersion,
-                    baseVersion: currentVersion,
-                    nickname: nickname.trim(),
-                    summary: UI_TEXT.WIKI.HISTORY.REVERT_SUMMARY(targetVersion),
-                }),
+            await revertWikiPage(slug, {
+                targetVersion,
+                baseVersion: currentVersion,
+                nickname: nickname.trim(),
+                summary: UI_TEXT.WIKI.HISTORY.REVERT_SUMMARY(targetVersion),
             });
-            const body = await res.json().catch(() => null);
-            if (!res.ok) {
-                setRevertError(body?.error || UI_TEXT.WIKI.HISTORY.REVERT_FAILED);
-                return;
-            }
             await mutate();
             await onReverted();
         } catch (err) {

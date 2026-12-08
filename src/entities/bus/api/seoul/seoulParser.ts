@@ -1,4 +1,4 @@
-import type {RawBusLocation} from "../publicApi";
+import type {RawBusLocation} from "../tago/tagoTypes";
 
 export interface SeoulBusPosItem {
     sectOrd?: string | number;

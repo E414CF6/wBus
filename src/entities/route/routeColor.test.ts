@@ -5,47 +5,43 @@ import {getRouteMeta} from "./routeMetadata";
 describe("routeColor & data-driven classifyRouteType", () => {
     describe("Data-driven route classification based on routetp / routeType", () => {
         it("classifies village buses (마을버스, 마을) as VILLAGE (마을 - 연두)", () => {
-            expect(classifyRouteType("종로01", "마을버스")).toBe("VILLAGE");
-            expect(classifyRouteType("종로01", "마을")).toBe("VILLAGE");
-            expect(classifyRouteType("강남01", "마을버스")).toBe("VILLAGE");
-            expect(classifyRouteType("누리1", "마을/공영")).toBe("VILLAGE");
+            expect(classifyRouteType("마을버스")).toBe("VILLAGE");
+            expect(classifyRouteType("마을")).toBe("VILLAGE");
+            expect(classifyRouteType("마을/공영")).toBe("VILLAGE");
         });
 
         it("classifies branch & feeder & circular routes as BRANCH (지선 - 초록)", () => {
-            expect(classifyRouteType("7016", "지선버스")).toBe("BRANCH");
-            expect(classifyRouteType("7016", "지선")).toBe("BRANCH");
-            expect(classifyRouteType("01", "순환버스")).toBe("BRANCH");
-            expect(classifyRouteType("01", "순환")).toBe("BRANCH");
-            expect(classifyRouteType("공영1", "공영버스")).toBe("BRANCH");
-            expect(classifyRouteType("맞춤1", "맞춤형버스")).toBe("BRANCH");
-            expect(classifyRouteType("농어촌1", "농어촌버스")).toBe("BRANCH");
+            expect(classifyRouteType("지선버스")).toBe("BRANCH");
+            expect(classifyRouteType("지선")).toBe("BRANCH");
+            expect(classifyRouteType("순환버스")).toBe("BRANCH");
+            expect(classifyRouteType("순환")).toBe("BRANCH");
+            expect(classifyRouteType("공영버스")).toBe("BRANCH");
+            expect(classifyRouteType("맞춤형버스")).toBe("BRANCH");
+            expect(classifyRouteType("농어촌버스")).toBe("BRANCH");
         });
 
         it("classifies trunk & general city routes as MAIN (간선 - 파랑)", () => {
-            expect(classifyRouteType("150", "간선버스")).toBe("MAIN");
-            expect(classifyRouteType("150", "간선")).toBe("MAIN");
-            expect(classifyRouteType("30", "일반버스")).toBe("MAIN");
-            expect(classifyRouteType("30", "일반")).toBe("MAIN");
-            expect(classifyRouteType("100", "시내버스")).toBe("MAIN");
+            expect(classifyRouteType("간선버스")).toBe("MAIN");
+            expect(classifyRouteType("간선")).toBe("MAIN");
+            expect(classifyRouteType("일반버스")).toBe("MAIN");
+            expect(classifyRouteType("일반")).toBe("MAIN");
+            expect(classifyRouteType("시내버스")).toBe("MAIN");
         });
 
         it("classifies express, wide-area & night routes as EXPRESS (광역/급행 - 빨강)", () => {
-            expect(classifyRouteType("9401", "광역버스")).toBe("EXPRESS");
-            expect(classifyRouteType("9401", "광역")).toBe("EXPRESS");
-            expect(classifyRouteType("급행1", "급행버스")).toBe("EXPRESS");
-            expect(classifyRouteType("5002", "직행좌석버스")).toBe("EXPRESS");
-            expect(classifyRouteType("3000", "좌석버스")).toBe("EXPRESS");
-            expect(classifyRouteType("N13", "심야")).toBe("EXPRESS");
-            expect(classifyRouteType("6001", "공항버스")).toBe("EXPRESS");
+            expect(classifyRouteType("광역버스")).toBe("EXPRESS");
+            expect(classifyRouteType("광역")).toBe("EXPRESS");
+            expect(classifyRouteType("급행버스")).toBe("EXPRESS");
+            expect(classifyRouteType("직행좌석버스")).toBe("EXPRESS");
+            expect(classifyRouteType("좌석버스")).toBe("EXPRESS");
+            expect(classifyRouteType("심야")).toBe("EXPRESS");
+            expect(classifyRouteType("공항버스")).toBe("EXPRESS");
         });
 
         it("defaults cleanly to MAIN when routeTp is unspecified without number-based guessing", () => {
-            expect(classifyRouteType("150")).toBe("MAIN");
-            expect(classifyRouteType("7016")).toBe("MAIN");
-            expect(classifyRouteType("9401")).toBe("MAIN");
-            expect(classifyRouteType("01")).toBe("MAIN");
-            expect(classifyRouteType("N13")).toBe("MAIN");
-            expect(classifyRouteType("종로01")).toBe("MAIN");
+            expect(classifyRouteType()).toBe("MAIN");
+            expect(classifyRouteType(undefined)).toBe("MAIN");
+            expect(classifyRouteType("")).toBe("MAIN");
         });
     });
 

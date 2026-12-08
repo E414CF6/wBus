@@ -1,5 +1,9 @@
 import type {Coordinate} from "@entities/route/types";
-import {BRANCH_PALETTE, isPointNearPolyline, type PolylineData} from "@entities/route/polylineService";
+import {
+    BRANCH_PALETTE,
+    isPointNearPolyline,
+    type RoutePolylineSegments,
+} from "@entities/route/polylineSegmentation";
 
 export type GenericRouteType = "EXPRESS" | "MAIN" | "BRANCH" | "VILLAGE";
 
@@ -62,7 +66,7 @@ export const ROUTE_TYPE_COLORS: Record<GenericRouteType, RouteColorConfig> = {
  * strictly driven by official transit dataset route type (routetp / routeType).
  * No heuristic number guessing.
  */
-export function classifyRouteType(routeName?: string, routeTp?: string): GenericRouteType {
+export function classifyRouteType(routeTp?: string): GenericRouteType {
     const tp = (routeTp || "").trim().toLowerCase();
 
     // Data-driven classification based on official route type from TAGO / Seoul TOPIS
@@ -98,12 +102,12 @@ export function classifyRouteType(routeName?: string, routeTp?: string): Generic
  *   - Branch: Green (#16a34a Up, #15803d Down)
  */
 export function getBusMarkerColor(
-    routeName: string,
+    _routeName: string,
     direction?: number | null,
     routeId?: string | null,
     routeIds?: string[],
     busPos?: Coordinate,
-    polylineMap?: Map<string, PolylineData>,
+    polylineMap?: ReadonlyMap<string, RoutePolylineSegments>,
     routeType?: string
 ): string {
     // 1. Check if the bus is on a distinct branch of a multi-route variant
@@ -135,7 +139,7 @@ export function getBusMarkerColor(
     }
 
     // 2. On shared section or standard route: Distinguish by classified route type & direction
-    const genericType = classifyRouteType(routeName, routeType);
+    const genericType = classifyRouteType(routeType);
     const theme = ROUTE_TYPE_COLORS[genericType];
 
     if (direction === 0) {

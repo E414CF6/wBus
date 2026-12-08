@@ -1,28 +1,9 @@
-export type StationLocation = {
-    gpslati: number;
-    gpslong: number;
-    nodenm: string;
-    nodeno: string | number;
-};
-
-export type BusStop = StationLocation & {
-    nodeid: string;
-    nodeord?: number;
-    updowncd?: number;
-};
-
-export type BusStopArrival = {
-    arrprevstationcnt: number;
-    arrtime: number;
-    routeid: string;
-    routeno: string;
-    vehicletp: string;
-};
-
-export type NearbyStop = BusStop & {
-    citycode?: string | number;
-    distanceMeters?: number;
-};
+export type {
+    StationLocation,
+    BusStop,
+    BusStopArrival,
+    NearbyStop,
+} from "@shared/types/transit";
 
 export type FavoriteStop = {
     nodeid: string;
@@ -32,4 +13,3 @@ export type FavoriteStop = {
     gpslong: number;
     cityCode: string;
 };
-

@@ -1,8 +1,7 @@
 import {type NextRequest, NextResponse} from "next/server";
-import {isValidWikiSlug} from "@entities/wiki";
 import {getWikiRevision, getWikiRevisionList} from "@entities/wiki/server";
 import {UI_TEXT} from "@shared/config/locale";
-import {decodeWikiSlug, handleWikiApiError, WIKI_NO_STORE_HEADERS} from "../../wikiApiUtils";
+import {handleWikiApiError, resolveValidWikiSlugOrError, WIKI_NO_STORE_HEADERS} from "../../wikiApiUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -12,13 +11,9 @@ export async function GET(
 ) {
     try {
         const {slug: rawSlug} = await context.params;
-        const slug = decodeWikiSlug(rawSlug);
-        if (!isValidWikiSlug(slug)) {
-            return NextResponse.json(
-                {error: UI_TEXT.WIKI.API_ERRORS.INVALID_ADDRESS},
-                {status: 400, headers: WIKI_NO_STORE_HEADERS}
-            );
-        }
+        const slugCheck = resolveValidWikiSlugOrError(rawSlug);
+        if ("response" in slugCheck) return slugCheck.response;
+        const {slug} = slugCheck;
 
         const revisions = await getWikiRevisionList(slug);
         if (revisions.length === 0) {

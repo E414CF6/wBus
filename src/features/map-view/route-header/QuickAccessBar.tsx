@@ -28,7 +28,7 @@ export const QuickAccessBar: React.FC<QuickAccessBarProps> = ({
     return (
         <div className="relative z-0 flex justify-center max-w-full w-full px-1">
             <div
-                className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar-hidden py-0.5 px-1 max-w-full scroll-smooth touch-pan-x select-none">
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 px-1 max-w-full scroll-smooth touch-pan-x select-none">
                 {quickRoutes.map((route) => {
                     const isCurrent = route === selectedRoute;
 

@@ -1,21 +1,21 @@
 "use client";
 
-import React, {useCallback, useState, useSyncExternalStore} from "react";
+import React, {useCallback, useState} from "react";
 import {useTheme} from "next-themes";
 import {CheckCircle2, MapIcon, Settings, SlidersHorizontal, Sparkles, X} from "lucide-react";
 
 import {useCityContext} from "@entities/city";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
 import {applyThemePreference, Modal, type ThemePreference} from "@shared/ui";
+import {useIsClient} from "@shared/ui/useIsClient";
 import {triggerHaptic} from "@shared/utils/haptics";
 import {UI_TEXT} from "@shared/config/locale";
 
 import {DeviceSettingsTab} from "./tabs/DeviceSettingsTab";
 import {GeneralSettingsTab} from "./tabs/GeneralSettingsTab";
 import {MapSettingsTab} from "./tabs/MapSettingsTab";
-import packageJson from "../../../package.json";
 
-const APP_VERSION = packageJson.version;
+const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
 
 export interface SettingsModalProps {
     isOpen: boolean;
@@ -34,9 +34,6 @@ const SETTINGS_TABS: readonly {
     {id: "device", label: UI_TEXT.SETTINGS.TABS.DEVICE, icon: SlidersHorizontal},
 ];
 
-const emptySubscribe = () => () => {
-};
-
 export const SettingsModal: React.FC<SettingsModalProps> = ({isOpen, onClose}) => {
     const {
         settings,
@@ -46,9 +43,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({isOpen, onClose}) =
         clearAllAppData,
         openOnboarding,
     } = useAppSettings();
-    const {currentCity, setIsAutoDetectEnabled} = useCityContext();
+    const {currentCity} = useCityContext();
     const {theme, setTheme} = useTheme();
-    const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+    const mounted = useIsClient();
 
     const [activeTab, setActiveTab] = useState<SettingsTabId>("general");
     const [confirmClearData, setConfirmClearData] = useState(false);
@@ -77,9 +74,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({isOpen, onClose}) =
         (next: boolean) => {
             triggerHaptic("selection");
             updateSettings({autoDetectCity: next});
-            setIsAutoDetectEnabled(next);
         },
-        [updateSettings, setIsAutoDetectEnabled]
+        [updateSettings]
     );
 
     const handleToggleHaptic = useCallback(
@@ -110,20 +106,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({isOpen, onClose}) =
     const handleResetSettings = useCallback(() => {
         triggerHaptic("warning");
         resetSettings();
-        setIsAutoDetectEnabled(true);
         applyThemePreference("system", setTheme);
         setConfirmClearData(false);
         setStatusNotice(UI_TEXT.SETTINGS.NOTICES.SETTINGS_RESET);
-    }, [resetSettings, setIsAutoDetectEnabled, setTheme]);
+    }, [resetSettings, setTheme]);
 
     const handleClearAllData = useCallback(() => {
         triggerHaptic("warning");
         clearAllAppData();
-        setIsAutoDetectEnabled(true);
         applyThemePreference("system", setTheme);
         setConfirmClearData(false);
         setStatusNotice(UI_TEXT.SETTINGS.NOTICES.ALL_DATA_CLEARED);
-    }, [clearAllAppData, setIsAutoDetectEnabled, setTheme]);
+    }, [clearAllAppData, setTheme]);
 
     const modalIcon = (
         <div

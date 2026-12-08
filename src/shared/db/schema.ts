@@ -10,7 +10,66 @@ import {
     timestamp,
     uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type {WikiDiffStats, WikiPageDocument, WikiPinColor, WikiRevisionDelta,} from "../../entities/wiki/types";
+
+export type WikiPinColor =
+    | "navy"
+    | "blue"
+    | "emerald"
+    | "teal"
+    | "indigo"
+    | "violet"
+    | "amber"
+    | "rose";
+
+export interface WikiEditorInfo {
+    nickname: string;
+    editorId: string;
+}
+
+export interface WikiPageDocument {
+    slug: string;
+    title: string;
+    subtitle: string;
+    pinColor: WikiPinColor;
+    lat?: number;
+    lng?: number;
+    tags: string[];
+    version: number;
+    createdAt: string;
+    updatedAt: string;
+    lastEditor: WikiEditorInfo;
+    isProtected?: boolean;
+    markdownBody: string;
+}
+
+export interface WikiDiffStats {
+    added: number;
+    removed: number;
+    structuredChanges: string[];
+}
+
+export type WikiMarkdownPatchOp =
+    | { op: "keep"; count: number }
+    | { op: "del"; count: number }
+    | { op: "ins"; lines: string[] };
+
+export interface WikiMarkdownPatch {
+    ops: WikiMarkdownPatchOp[];
+}
+
+export interface WikiFieldsPatch {
+    title?: string;
+    subtitle?: string;
+    pinColor?: WikiPinColor;
+    lat?: number | null;
+    lng?: number | null;
+    tags?: string[];
+}
+
+export interface WikiRevisionDelta {
+    markdownPatch?: WikiMarkdownPatch;
+    fieldsPatch?: WikiFieldsPatch;
+}
 
 export const wikiPages = pgTable(
     "wiki_pages",
@@ -109,10 +168,6 @@ export const wikiDiscussionComments = pgTable(
 );
 
 export type WikiPageRow = typeof wikiPages.$inferSelect;
-export type WikiPageInsert = typeof wikiPages.$inferInsert;
 export type WikiRevisionRow = typeof wikiRevisions.$inferSelect;
-export type WikiRevisionInsert = typeof wikiRevisions.$inferInsert;
 export type WikiDiscussionThreadRow = typeof wikiDiscussionThreads.$inferSelect;
-export type WikiDiscussionThreadInsert = typeof wikiDiscussionThreads.$inferInsert;
 export type WikiDiscussionCommentRow = typeof wikiDiscussionComments.$inferSelect;
-export type WikiDiscussionCommentInsert = typeof wikiDiscussionComments.$inferInsert;

@@ -1,27 +1,23 @@
 import {describe, expect, it} from "vitest";
+import type {LngLatTuple} from "@shared/utils/geo";
 import {
     calculatePolylineMeters,
     chunkCoordinates,
     connectTurningPoint,
-    type Coordinate,
     findTurningDirection,
-    haversineMeters,
     isExcessiveDetour,
     smoothPolylineSpline,
     stitchPolylineSegments,
 } from "./polylineChunker";
 
 describe("polylineChunker", () => {
-    describe("haversineMeters & calculatePolylineMeters", () => {
-        it("calculates accurate distance between coordinates", () => {
-            const p1: Coordinate = [127.9200, 37.3400];
-            const p2: Coordinate = [127.9200, 37.3500]; // ~1.11km north
-            const dist = haversineMeters(p1, p2);
-            expect(dist).toBeGreaterThan(1000);
-            expect(dist).toBeLessThan(1200);
-
+    describe("calculatePolylineMeters", () => {
+        it("calculates accurate distance between [lng, lat] coordinates", () => {
+            const p1: LngLatTuple = [127.9200, 37.3400];
+            const p2: LngLatTuple = [127.9200, 37.3500]; // ~1.11km north
             const total = calculatePolylineMeters([p1, p2]);
-            expect(total).toBeCloseTo(dist, 1);
+            expect(total).toBeGreaterThan(1000);
+            expect(total).toBeLessThan(1200);
         });
 
         it("returns 0 for empty or single coordinate", () => {
@@ -32,7 +28,7 @@ describe("polylineChunker", () => {
 
     describe("chunkCoordinates", () => {
         it("returns single chunk when array is small", () => {
-            const coords: Coordinate[] = [
+            const coords: LngLatTuple[] = [
                 [127.91, 37.31],
                 [127.92, 37.32],
                 [127.93, 37.33],
@@ -43,7 +39,7 @@ describe("polylineChunker", () => {
         });
 
         it("creates overlapping chunks with junction points preserved", () => {
-            const coords: Coordinate[] = Array.from({length: 45}, (_, i) => [
+            const coords: LngLatTuple[] = Array.from({length: 45}, (_, i) => [
                 127.90 + i * 0.001,
                 37.30 + i * 0.001,
             ]);
@@ -62,12 +58,12 @@ describe("polylineChunker", () => {
 
     describe("stitchPolylineSegments", () => {
         it("stitches segments without duplicate junction coordinates", () => {
-            const seg1: Coordinate[] = [
+            const seg1: LngLatTuple[] = [
                 [127.90, 37.30],
                 [127.91, 37.31],
                 [127.92, 37.32],
             ];
-            const seg2: Coordinate[] = [
+            const seg2: LngLatTuple[] = [
                 [127.92, 37.32], // Junction duplicate
                 [127.93, 37.33],
                 [127.94, 37.34],
@@ -82,14 +78,14 @@ describe("polylineChunker", () => {
 
         it("handles empty or single segment gracefully", () => {
             expect(stitchPolylineSegments([])).toEqual([]);
-            const single: Coordinate[] = [[127.9, 37.3]];
+            const single: LngLatTuple[] = [[127.9, 37.3]];
             expect(stitchPolylineSegments([single])).toEqual(single);
         });
     });
 
     describe("smoothPolylineSpline", () => {
         it("returns original when coordinates count < 3", () => {
-            const coords: Coordinate[] = [
+            const coords: LngLatTuple[] = [
                 [127.90, 37.30],
                 [127.91, 37.31],
             ];
@@ -97,7 +93,7 @@ describe("polylineChunker", () => {
         });
 
         it("interpolates smooth curve preserving start and end points", () => {
-            const coords: Coordinate[] = [
+            const coords: LngLatTuple[] = [
                 [127.90, 37.30],
                 [127.92, 37.32],
                 [127.94, 37.31],
@@ -166,19 +162,19 @@ describe("polylineChunker", () => {
     describe("connectTurningPoint", () => {
         it("bridges the gap and includes the turning segment in UP polyline for down_to_up", async () => {
             // Down leg: (0, 0) -> (10, 0)
-            const downPoly: Coordinate[] = [
+            const downPoly: LngLatTuple[] = [
                 [127.9000, 37.3000],
                 [127.9100, 37.3100],
             ];
             // Up leg: starts at (127.9105, 37.3105) (gap of ~60m from downLast)
-            const upPoly: Coordinate[] = [
+            const upPoly: LngLatTuple[] = [
                 [127.9105, 37.3105],
                 [127.9200, 37.3200],
             ];
 
             // Simulated OSRM connector returns a U-turn arc
-            const mockConnector = async (pair: [Coordinate, Coordinate]): Promise<Coordinate[]> => {
-                const mid: Coordinate = [(pair[0][0] + pair[1][0]) / 2 + 0.0001, (pair[0][1] + pair[1][1]) / 2];
+            const mockConnector = async (pair: [LngLatTuple, LngLatTuple]): Promise<LngLatTuple[]> => {
+                const mid: LngLatTuple = [(pair[0][0] + pair[1][0]) / 2 + 0.0001, (pair[0][1] + pair[1][1]) / 2];
                 return [pair[0], mid, pair[1]];
             };
 
@@ -196,16 +192,16 @@ describe("polylineChunker", () => {
         });
 
         it("bridges the gap and includes the turning segment in DOWN polyline for up_to_down", async () => {
-            const upPoly: Coordinate[] = [
+            const upPoly: LngLatTuple[] = [
                 [127.9000, 37.3000],
                 [127.9100, 37.3100],
             ];
-            const downPoly: Coordinate[] = [
+            const downPoly: LngLatTuple[] = [
                 [127.9105, 37.3105],
                 [127.9200, 37.3200],
             ];
 
-            const mockConnector = async (pair: [Coordinate, Coordinate]): Promise<Coordinate[]> => [pair[0], pair[1]];
+            const mockConnector = async (pair: [LngLatTuple, LngLatTuple]): Promise<LngLatTuple[]> => [pair[0], pair[1]];
 
             const result = await connectTurningPoint(upPoly, downPoly, "up_to_down", mockConnector);
 

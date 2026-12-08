@@ -2,8 +2,9 @@
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useAppMapContext} from "@shared/context/AppMapContext";
+import {useMapUIActions, useMapUIState} from "@shared/context/MapUIContext";
 import {UI_TEXT} from "@shared/config/locale";
-import {isDesktopViewport, useIsDesktop} from "@shared/ui/useIsDesktop";
+import {useIsDesktop} from "@shared/ui/useIsDesktop";
 import {BottomSheet, markModalReplacing} from "@shared/ui";
 import {triggerHaptic} from "@shared/utils/haptics";
 import {type RouteVariationStop, useRouteVariations} from "@entities/route";
@@ -63,6 +64,8 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
     const {isFavoriteStop, toggleFavoriteStop} = useFavoriteStops(currentCity.code);
 
     const isDesktop = useIsDesktop();
+    const {focusedStop, focusStopSeq, deselectStopSeq} = useMapUIState();
+    const {focusStop} = useMapUIActions();
 
     const [internalVariantId, setInternalVariantId] = useState<string | null>(null);
     const selectedVariantId = controlledVariantId !== undefined ? controlledVariantId : internalVariantId;
@@ -77,37 +80,30 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
     const hasAutoScrolledRef = useRef<string | null>(null);
     const suppressNextMapSyncRef = useRef(false);
 
-    // Listen to external focus stop event (from map marker click or search)
+    // Sync external focus stop requests (from map marker click, search, or favorite pill)
+    const [prevFocusSeq, setPrevFocusSeq] = useState(focusStopSeq);
+    if (focusStopSeq !== prevFocusSeq) {
+        setPrevFocusSeq(focusStopSeq);
+        if (focusedStop && focusedStop.nodeid) {
+            setSelectedStop(focusedStop);
+            setSelectedStopId(focusedStop.nodeid);
+        }
+    }
     useEffect(() => {
-        if (typeof window === "undefined") return;
-        const handleFocusStop = (e: Event) => {
-            const detail = (e as CustomEvent<BusStop>).detail;
-            if (detail && detail.nodeid) {
-                suppressNextMapSyncRef.current = true;
-                setSelectedStop(detail);
-                setSelectedStopId(detail.nodeid);
-            }
-        };
-        window.addEventListener("wbus:focus-stop", handleFocusStop);
-        return () => window.removeEventListener("wbus:focus-stop", handleFocusStop);
-    }, []);
+        if (focusStopSeq > 0 && focusedStop?.nodeid) {
+            suppressNextMapSyncRef.current = true;
+        }
+    }, [focusStopSeq, focusedStop]);
 
     // Deselect stop or close split on desktop when empty map area is clicked
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const handleDeselectStop = () => {
-            if (isDesktopViewport()) {
-                setSelectedStop(null);
-                setSelectedStopId(null);
-            }
-        };
-        window.addEventListener("wbus:close-popups", handleDeselectStop);
-        window.addEventListener("wbus:deselect-stop", handleDeselectStop);
-        return () => {
-            window.removeEventListener("wbus:close-popups", handleDeselectStop);
-            window.removeEventListener("wbus:deselect-stop", handleDeselectStop);
-        };
-    }, []);
+    const [prevDeselectSeq, setPrevDeselectSeq] = useState(deselectStopSeq);
+    if (deselectStopSeq !== prevDeselectSeq) {
+        setPrevDeselectSeq(deselectStopSeq);
+        if (isDesktop) {
+            setSelectedStop(null);
+            setSelectedStopId(null);
+        }
+    }
 
     // Reset stop selection on route change
     const [prevRoute, setPrevRoute] = useState(selectedRoute);
@@ -350,9 +346,9 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 markModalReplacing("bus-list");
                 onClose();
             }
-            window.dispatchEvent(new CustomEvent("wbus:focus-stop", {detail: stop}));
+            focusStop(stop);
         },
-        [isDesktop, map, onClose]
+        [isDesktop, map, onClose, focusStop]
     );
 
     const handleBusBadgeClick = useCallback(
@@ -414,10 +410,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
             timeAgo={timeAgo}
             isRefreshing={isRefreshing}
             hasBottomSplit={hasBottomSplit}
-            metaThemeMainColor={meta?.colorTheme?.main}
-            metaThemeBg={meta?.colorTheme?.bg}
-            metaThemeText={meta?.colorTheme?.text}
-            metaThemeShadow={meta?.colorTheme?.shadow}
+            colorTheme={meta?.colorTheme}
             onRefresh={handleRefresh}
             onClose={onClose}
         />
@@ -447,11 +440,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 stopSearchQuery={stopSearchQuery}
                 onSearchQueryChange={setStopSearchQuery}
                 turningStop={turningStop}
-                metaThemeMainColor={meta?.colorTheme?.main}
-                metaThemeBadgeBg={meta?.colorTheme?.badgeBg}
-                metaThemeBg={meta?.colorTheme?.bg}
-                metaThemeText={meta?.colorTheme?.text}
-                metaThemeBorder={meta?.colorTheme?.border}
+                colorTheme={meta?.colorTheme}
             />
 
             {/* 2.5 Live Running Buses Quick-Jump Strip */}
@@ -459,10 +448,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 jumpStripRef={jumpStripRef}
                 matchedBusesForJump={matchedBusesForJump}
                 nearestBusVehicleNo={nearestBusVehicleNo}
-                metaThemeBg={meta?.colorTheme?.bg}
-                metaThemeBadgeBg={meta?.colorTheme?.badgeBg}
-                metaThemeText={meta?.colorTheme?.text}
-                metaThemeBorder={meta?.colorTheme?.border}
+                colorTheme={meta?.colorTheme}
                 onJumpToBusStop={handleJumpToBusStop}
             />
 
@@ -480,11 +466,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 toggleFavoriteStop={toggleFavoriteStop}
                 onStopClick={handleStopClick}
                 onBusBadgeClick={handleBusBadgeClick}
-                metaThemeMainColor={meta?.colorTheme?.main}
-                metaThemeBadgeBg={meta?.colorTheme?.badgeBg}
-                metaThemeBg={meta?.colorTheme?.bg}
-                metaThemeText={meta?.colorTheme?.text}
-                metaThemeShadow={meta?.colorTheme?.shadow}
+                colorTheme={meta?.colorTheme}
             />
         </div>
     );
@@ -532,15 +514,13 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                     onSelectStop={(oppStop) => {
                         setSelectedStop(oppStop);
                         setSelectedStopId(oppStop.nodeid);
-                        window.dispatchEvent(new CustomEvent("wbus:focus-stop", {detail: oppStop}));
+                        focusStop(oppStop);
                     }}
-                    metaThemeMainColor={meta?.colorTheme?.main}
-                    metaThemeTextColor={meta?.colorTheme?.text}
+                    colorTheme={meta?.colorTheme}
                     cityName={currentCity.name.split("/")[0]}
                     selectedRoute={selectedRoute}
                     currentCityCode={currentCity.code}
                     onRouteChange={onRouteChange}
-                    map={map}
                 />
             )}
         </aside>

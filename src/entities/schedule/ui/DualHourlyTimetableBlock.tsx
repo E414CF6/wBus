@@ -8,7 +8,7 @@ import {
     getFootnoteSymbol,
     type MinuteItem,
     resolveWeekdayAndVacationRoutes
-} from "@entities/schedule";
+} from "../lib/hourlyTimetable";
 import {UI_TEXT} from "@shared/config/locale";
 import type {BusRoute} from "../types";
 

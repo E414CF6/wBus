@@ -3,7 +3,7 @@ import "server-only";
 import {createHash} from "crypto";
 import {OsrmRouteResponseSchema} from "@shared/api/schemas";
 import {fetchWithRetry, SharedCircuitBreaker} from "@shared/api/upstreamClient";
-import {CacheManager, trackBackgroundPromise} from "@shared/cache";
+import {CacheManager, trackBackgroundPromise} from "@shared/cache/server";
 import {distributedCache} from "@shared/cache/distributedCache";
 import {mapWithConcurrencyLimit} from "@shared/utils/concurrency";
 import {

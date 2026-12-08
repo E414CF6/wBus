@@ -4,25 +4,18 @@
  * rate-limit bans, or all-or-nothing failures due to unmapped road stops.
  */
 
-export type Coordinate = [number, number]; // [lng, lat] for GeoJSON / OSRM
+import {getHaversineDistanceMeters, type LngLatTuple} from "@shared/utils/geo";
 
-const EARTH_RADIUS_METERS = 6371000;
-
-export function haversineMeters(p1: Coordinate, p2: Coordinate): number {
-    const toRad = (deg: number) => (deg * Math.PI) / 180;
-    const dLat = toRad(p2[1] - p1[1]);
-    const dLon = toRad(p2[0] - p1[0]);
-    const a =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos(toRad(p1[1])) * Math.cos(toRad(p2[1])) * Math.sin(dLon / 2) ** 2;
-    return EARTH_RADIUS_METERS * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+function lngLatDistanceMeters(p1: LngLatTuple, p2: LngLatTuple): number {
+    // getHaversineDistanceMeters expects [lat, lng], while polylineChunker operates on GeoJSON [lng, lat]
+    return getHaversineDistanceMeters([p1[1], p1[0]], [p2[1], p2[0]]);
 }
 
-export function calculatePolylineMeters(coords: Coordinate[]): number {
+export function calculatePolylineMeters(coords: LngLatTuple[]): number {
     if (coords.length < 2) return 0;
     let total = 0;
     for (let i = 0; i < coords.length - 1; i++) {
-        total += haversineMeters(coords[i], coords[i + 1]);
+        total += lngLatDistanceMeters(coords[i], coords[i + 1]);
     }
     return total;
 }
@@ -32,13 +25,13 @@ export function calculatePolylineMeters(coords: Coordinate[]): number {
  * using control points p0 and p3.
  */
 export function interpolateCatmullRom(
-    p0: Coordinate,
-    p1: Coordinate,
-    p2: Coordinate,
-    p3: Coordinate,
+    p0: LngLatTuple,
+    p1: LngLatTuple,
+    p2: LngLatTuple,
+    p3: LngLatTuple,
     steps = 4
-): Coordinate[] {
-    const pts: Coordinate[] = [];
+): LngLatTuple[] {
+    const pts: LngLatTuple[] = [];
     for (let s = 0; s < steps; s++) {
         const t = s / steps;
         const t2 = t * t;
@@ -60,9 +53,9 @@ export function interpolateCatmullRom(
  * Generates a smooth, curved polyline through all coordinates using Catmull-Rom spline.
  * Used as a graceful fallback when OSRM cannot snap to a road (e.g. depot, bus loop, or new road).
  */
-export function smoothPolylineSpline(coords: Coordinate[], pointsPerSegment = 4): Coordinate[] {
+export function smoothPolylineSpline(coords: LngLatTuple[], pointsPerSegment = 4): LngLatTuple[] {
     if (coords.length < 3) return coords;
-    const result: Coordinate[] = [];
+    const result: LngLatTuple[] = [];
     const n = coords.length;
 
     for (let i = 0; i < n - 1; i++) {
@@ -82,9 +75,9 @@ export function smoothPolylineSpline(coords: Coordinate[], pointsPerSegment = 4)
  * Splits a list of coordinates into overlapping sliding windows of chunkSize.
  * Each adjacent pair of chunks shares exactly 1 coordinate at the boundary to allow seamless stitching.
  */
-export function chunkCoordinates(coords: Coordinate[], chunkSize = 18): Coordinate[][] {
+export function chunkCoordinates(coords: LngLatTuple[], chunkSize = 18): LngLatTuple[][] {
     if (coords.length <= chunkSize) return [coords];
-    const chunks: Coordinate[][] = [];
+    const chunks: LngLatTuple[][] = [];
     let start = 0;
     while (start < coords.length - 1) {
         const end = Math.min(start + chunkSize, coords.length);
@@ -114,11 +107,11 @@ export function isExcessiveDetour(
 /**
  * Stitches together multiple polyline segments, eliminating duplicate junction coordinates.
  */
-export function stitchPolylineSegments(segments: Coordinate[][]): Coordinate[] {
+export function stitchPolylineSegments(segments: LngLatTuple[][]): LngLatTuple[] {
     if (segments.length === 0) return [];
     if (segments.length === 1) return segments[0];
 
-    const result: Coordinate[] = [];
+    const result: LngLatTuple[] = [];
 
     for (const segment of segments) {
         if (segment.length === 0) continue;
@@ -179,11 +172,11 @@ export function findTurningDirection(stops: StopDirectionItem[]): TurningDirecti
  * If transitioning from UP to DOWN, it is prepended to the DOWN polyline.
  */
 export async function connectTurningPoint(
-    upPolyline: Coordinate[],
-    downPolyline: Coordinate[],
+    upPolyline: LngLatTuple[],
+    downPolyline: LngLatTuple[],
     turningDir: TurningDirection | null,
-    fetchConnector: (pair: [Coordinate, Coordinate]) => Promise<Coordinate[] | null>
-): Promise<{ upPolyline: Coordinate[]; downPolyline: Coordinate[] }> {
+    fetchConnector: (pair: [LngLatTuple, LngLatTuple]) => Promise<LngLatTuple[] | null>
+): Promise<{ upPolyline: LngLatTuple[]; downPolyline: LngLatTuple[] }> {
     if (!turningDir || upPolyline.length < 2 || downPolyline.length < 2) {
         return {upPolyline, downPolyline};
     }
@@ -191,12 +184,12 @@ export async function connectTurningPoint(
     if (turningDir === "down_to_up") {
         const downLast = downPolyline[downPolyline.length - 1];
         const upFirst = upPolyline[0];
-        const gap = haversineMeters(downLast, upFirst);
+        const gap = lngLatDistanceMeters(downLast, upFirst);
 
         // Connect if distance between downLast and upFirst is greater than 5m and less than 15km
         if (gap > 5 && gap < 15000) {
             const routed = await fetchConnector([downLast, upFirst]);
-            const connectSeg: Coordinate[] =
+            const connectSeg: LngLatTuple[] =
                 routed && routed.length >= 2 ? [...routed] : [downLast, upFirst];
 
             // Normalize endpoints to guarantee exact continuity
@@ -213,11 +206,11 @@ export async function connectTurningPoint(
     } else if (turningDir === "up_to_down") {
         const upLast = upPolyline[upPolyline.length - 1];
         const downFirst = downPolyline[0];
-        const gap = haversineMeters(upLast, downFirst);
+        const gap = lngLatDistanceMeters(upLast, downFirst);
 
         if (gap > 5 && gap < 15000) {
             const routed = await fetchConnector([upLast, downFirst]);
-            const connectSeg: Coordinate[] =
+            const connectSeg: LngLatTuple[] =
                 routed && routed.length >= 2 ? [...routed] : [upLast, downFirst];
 
             connectSeg[0] = upLast;
@@ -234,4 +227,3 @@ export async function connectTurningPoint(
 
     return {upPolyline, downPolyline};
 }
-

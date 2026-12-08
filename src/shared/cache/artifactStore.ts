@@ -1,6 +1,6 @@
 import "server-only";
 
-import {del as blobDel, get as blobGet, head as blobHead, put as blobPut} from "@vercel/blob";
+import {get as blobGet, head as blobHead, put as blobPut} from "@vercel/blob";
 import fs from "fs";
 import path from "path";
 
@@ -189,27 +189,6 @@ export const artifactStore = {
                 fs.writeFileSync(/*turbopackIgnore: true*/ publicPath, serialized, "utf-8");
             } catch {
                 // Ignore read-only FS
-            }
-        }
-    },
-
-    async deleteJson(relativeKey: string): Promise<void> {
-        const cleanKey = relativeKey.replace(/^\/+/, "");
-        const [tmpPath] = resolveFsCandidates(cleanKey);
-
-        try {
-            if (fs.existsSync(/*turbopackIgnore: true*/ tmpPath)) {
-                fs.unlinkSync(/*turbopackIgnore: true*/ tmpPath);
-            }
-        } catch {
-            // Ignore
-        }
-
-        if (isBlobConfigured()) {
-            try {
-                await blobDel(cleanKey);
-            } catch (err) {
-                console.warn(`[ArtifactStore] Blob DEL failed for '${cleanKey}':`, err instanceof Error ? err.message : err);
             }
         }
     },

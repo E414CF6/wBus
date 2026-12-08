@@ -1,7 +1,6 @@
 "use client";
 
 import {useCallback, useEffect, useMemo, useState, useSyncExternalStore} from "react";
-import type {WikiFormDraft} from "../WikiCreateForm";
 import {LOCALE, UI_TEXT} from "@shared/config/locale";
 import {
     clearWikiLocalDraft,
@@ -9,6 +8,7 @@ import {
     parseWikiLocalDraft,
     readRawWikiLocalDraft,
     subscribeWikiLocalDraft,
+    type WikiFormDraft,
     type WikiLocalDraft,
     writeWikiLocalDraft,
 } from "./wikiLocalDraft";

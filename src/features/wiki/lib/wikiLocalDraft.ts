@@ -1,5 +1,15 @@
 import {DEFAULT_WIKI_PIN_COLOR, WIKI_PIN_COLORS, type WikiPinColor} from "@entities/wiki";
-import type {WikiFormDraft} from "../WikiCreateForm";
+
+export interface WikiFormDraft {
+    title: string;
+    subtitle: string;
+    pinColor: WikiPinColor;
+    tagsText: string;
+    markdownBody: string;
+    lat?: number;
+    lng?: number;
+    summary?: string;
+}
 
 export interface WikiLocalDraft extends WikiFormDraft {
     version: 1;
@@ -86,15 +96,6 @@ export function parseWikiLocalDraft(raw: string | null): WikiLocalDraft | null {
                     ? parsed.savedAt
                     : new Date().toISOString(),
         };
-    } catch {
-        return null;
-    }
-}
-
-export function readWikiLocalDraft(key: string): WikiLocalDraft | null {
-    if (typeof window === "undefined") return null;
-    try {
-        return parseWikiLocalDraft(window.localStorage.getItem(key));
     } catch {
         return null;
     }

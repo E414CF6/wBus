@@ -2,7 +2,7 @@
 
 import React from "react";
 
-import {ToggleSwitch} from "./ToggleSwitch";
+import {ToggleSwitch} from "@shared/ui/ToggleSwitch";
 
 export interface SettingsSectionHeaderProps {
     icon?: React.ReactNode;

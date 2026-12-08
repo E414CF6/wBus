@@ -4,7 +4,7 @@ import {parse} from "node-html-parser";
 import type {NoticeDetail, NoticeItem, NoticeListResponse} from "./types";
 import {fetchWithRetry, SharedCircuitBreaker} from "@shared/api/upstreamClient";
 import {APP_LOCALE, UI_TEXT} from "@shared/config/locale";
-import {getCachedOrFetch} from "@shared/cache";
+import {getCachedOrFetch} from "@shared/cache/server";
 import {sanitizeHtml} from "@shared/utils/sanitizer";
 
 const BASE_URL = "http://its.wonju.go.kr";

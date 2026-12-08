@@ -3,11 +3,11 @@ import "server-only";
 import fs from "fs";
 import path from "path";
 
+import {HOENGSEONG_CITY_CODE, SEOUL_CITY_CODE, WONJU_CITY_CODE} from "@entities/city/routeBoundary";
 import {trackBackgroundPromise} from "@shared/cache/background";
 import {distributedCache} from "@shared/cache/distributedCache";
 import {artifactStore} from "@shared/cache/artifactStore";
-// Re-export canonical time utilities
-import {formatMinutesToTime, getCurrentKstMinutes, parseTimeToMinutes,} from "@shared/lib/timeUtils";
+import {formatMinutesToTime, getCurrentKstMinutes, parseTimeToMinutes} from "@shared/utils/time";
 
 /**
  * Operating Service Window Engine for Wonju City Buses
@@ -52,12 +52,6 @@ const unresolvedRouteIds = new Map<string, number>();
 const warmPromises = new Map<string, Promise<void>>();
 const warmedCityTimestamps = new Map<string, number>();
 let loadedScheduleUpdatedAt: string | null = null;
-
-export {
-    formatMinutesToTime,
-    getCurrentKstMinutes,
-    parseTimeToMinutes,
-};
 
 /**
  * Extract clean route number from route ID or variant (e.g. "30", "2(평일)", "GWB320200030" -> "30")
@@ -194,7 +188,7 @@ export function resolveRouteNumber(routeIdOrNo: string, cityCode: string = "3202
     const shouldCheckFs = !unresolvedAt || Date.now() - unresolvedAt >= UNRESOLVED_RETRY_MS;
 
     // Best-effort lookup from prebuilt route JSON on local/serverless bundle
-    if (shouldCheckFs && (normalizedCity === "32020" || normalizedCity === "32320")) {
+    if (shouldCheckFs && (normalizedCity === WONJU_CITY_CODE || normalizedCity === HOENGSEONG_CITY_CODE)) {
         const candidates = [
             path.join("/tmp", "routes", normalizedCity, `${cleanInput}.json`),
             path.join(process.cwd(), "public", "routes", normalizedCity, `${cleanInput}.json`),
@@ -284,7 +278,6 @@ function getScheduleData() {
     const candidates = [
         "/tmp/schedule.json",
         path.join(process.cwd(), "public", "schedule.json"),
-        path.join(process.cwd(), "public", "data", "schedule.json"),
     ];
     for (const localPath of candidates) {
         try {
@@ -385,8 +378,8 @@ const seoulStrategy: CityWindowStrategy = {
 };
 
 const cityStrategies: Record<string, CityWindowStrategy> = {
-    "32020": wonjuStrategy,
-    "11": seoulStrategy,
+    [WONJU_CITY_CODE]: wonjuStrategy,
+    [SEOUL_CITY_CODE]: seoulStrategy,
 };
 
 /**

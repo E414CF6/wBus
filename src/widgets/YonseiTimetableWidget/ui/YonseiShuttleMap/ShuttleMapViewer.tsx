@@ -1,9 +1,6 @@
 "use client";
 
-import "maplibre-gl/dist/maplibre-gl.css";
-
 import * as maplibregl from "maplibre-gl";
-import {setWorkerUrl} from "maplibre-gl";
 
 import {useTheme} from "next-themes";
 import {Bus, MapPin} from "lucide-react";
@@ -12,11 +9,9 @@ import MapGL, {MapRef, Marker, NavigationControl} from "react-map-gl/maplibre";
 
 import {getMapStyleUrl, getMaxCanvasSize} from "@features/map-view/getMapData";
 import {getKakaoRoadviewUrl, type YonseiShuttleStop} from "@entities/station";
+import {ensureMapLibreWorkerConfigured} from "@shared/utils/maplibreWorker";
 
-// Set MapLibre GL JS v6 Web Worker path to locally served static asset
-if (typeof window !== "undefined") {
-    setWorkerUrl("/workers/maplibre-gl-worker.mjs");
-}
+ensureMapLibreWorkerConfigured();
 
 interface ShuttleMapViewerProps {
     stops: YonseiShuttleStop[];

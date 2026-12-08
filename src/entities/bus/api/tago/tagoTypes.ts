@@ -1,4 +1,13 @@
-export const CITY_CODE = "32020"; // Wonju
+import {WONJU_CITY_CODE} from "@entities/city/routeBoundary";
+import type {
+    BusItem,
+    BusStop,
+    BusStopArrival,
+    RawCityRoute,
+    RawNearbyStop,
+} from "@shared/types/transit";
+
+export const CITY_CODE = WONJU_CITY_CODE;
 
 export class PublicApiError extends Error {
     status: number;
@@ -35,52 +44,7 @@ export interface PublicApiResponseEnvelope<T> {
     };
 }
 
-export interface RawBusLocation {
-    routeid?: string;
-    routenm: string;
-    gpslati: number;
-    gpslong: number;
-    vehicleno: string;
-    nodenm?: string;
-    nodeid?: string;
-    nodeord?: number;
-}
-
-export interface RawBusArrival {
-    arrprevstationcnt: number;
-    arrtime: number;
-    routeid: string;
-    routeno: string;
-    vehicletp: string;
-    nodenm?: string;
-    nodeid?: string;
-}
-
-export interface RawBusStop {
-    nodeid: string;
-    nodenm: string;
-    nodeno: string | number;
-    gpslati: number;
-    gpslong: number;
-    nodeord?: number;
-    updowncd?: number;
-}
-
-export interface RawNearbyStop {
-    nodeid: string;
-    nodenm: string;
-    gpslati: number;
-    gpslong: number;
-    citycode?: string | number;
-    nodeno?: string | number;
-}
-
-export interface RawCityRoute {
-    routeid: string;
-    routeno: string | number;
-    routetp?: string;
-    startnodenm?: string;
-    endnodenm?: string;
-    startvehicletime?: string | number;
-    endvehicletime?: string | number;
-}
+export type RawBusLocation = BusItem;
+export type RawBusArrival = BusStopArrival;
+export type RawBusStop = BusStop;
+export type {RawNearbyStop, RawCityRoute};

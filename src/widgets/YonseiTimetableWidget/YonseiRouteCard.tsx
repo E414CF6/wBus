@@ -4,13 +4,11 @@ import React, {memo, useMemo} from "react";
 import {AlertCircle, ChevronRight, Clock, MapPin} from "lucide-react";
 
 import type {BusRoute} from "@entities/schedule";
-import {parseTimeToMinutes} from "@shared/lib/timeUtils";
+import {parseTimeToMinutes} from "@shared/utils/time";
 import {UI_TEXT} from "@shared/config/locale";
 
 interface YonseiRouteCardProps {
     route: BusRoute;
-    isBookmarked?: boolean;
-    onToggleBookmark?: (routeId: string) => void;
     onSelectRoute: (route: BusRoute) => void;
     onSelectMapRoute?: (routeName: string) => void;
     currentTime?: Date;
@@ -18,8 +16,6 @@ interface YonseiRouteCardProps {
 
 export const YonseiRouteCard: React.FC<YonseiRouteCardProps> = memo(({
                                                                          route,
-                                                                         isBookmarked: _isBookmarked,
-                                                                         onToggleBookmark: _onToggleBookmark,
                                                                          onSelectRoute,
                                                                          onSelectMapRoute,
                                                                          currentTime,

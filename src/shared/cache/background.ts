@@ -17,7 +17,3 @@ export function trackBackgroundPromise(promise: Promise<unknown>): void {
         // Outside Next.js request scope (Vitest, CLI scripts, build time): promise already runs normally.
     }
 }
-
-export function runInBackground(task: () => Promise<unknown>): void {
-    trackBackgroundPromise(Promise.resolve().then(task));
-}

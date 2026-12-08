@@ -3,11 +3,10 @@
 import React from "react";
 import {Marker} from "react-map-gl/maplibre";
 import {Check, Crosshair, Loader2, MapPin, MapPinPlus, X} from "lucide-react";
-import type {WikiPinColor} from "@entities/wiki";
+import {resolveWikiPinTheme, type WikiPinColor} from "@entities/wiki";
 import {UI_TEXT} from "@shared/config/locale";
 import {useAppMapContext} from "@shared/context/AppMapContext";
 import {triggerHaptic} from "@shared/utils/haptics";
-import {resolveWikiPinTheme} from "./lib/wikiPinTheme";
 
 export interface WikiPinPlacementOverlayProps {
     mode?: "create" | "move";

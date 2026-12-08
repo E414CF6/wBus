@@ -3,11 +3,13 @@
  * Shared between server (in-memory cache client) and client (SWR hooks).
  */
 export type CacheStatus = "hit" | "stale" | "miss" | "fallback";
+export type CacheLayer = "memory" | "redis" | "origin" | "edge";
 
 export interface CacheMeta {
     status: CacheStatus;
-    layer: "memory" | "redis" | "origin";
+    layer: CacheLayer;
     ageMs: number;
+    count?: number;
     degraded?: boolean;
     inService?: boolean;
     nextPollAfterMs?: number;

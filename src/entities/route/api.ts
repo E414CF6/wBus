@@ -1,11 +1,11 @@
 import type {GeoPolyline, RouteDetail, RouteInfo, RouteVariation, RouteVariationStop} from "@entities/route/types";
-import type {RawCityRoute} from "@entities/bus/api/publicApi";
+import type {RawCityRoute} from "@shared/types/transit";
 import {filterRouteIdsByCity, filterRouteNumbersMapByCity, filterRoutesByCity} from "@entities/city/routeBoundary";
 import {getRouteMeta, registerDynamicRouteMeta} from "@entities/route/routeMetadata";
 
 import {fetchAPI, HttpError} from "@shared/api/fetchAPI";
 import {CacheManager} from "@shared/cache/CacheManager";
-import {idbGet, idbSet} from "@shared/cache/idbStorage";
+import {idbGet, idbSet} from "@shared/cache/browser";
 import {APP_CONFIG, STORAGE_KEYS} from "@shared/config/env";
 import {UI_TEXT} from "@shared/config/locale";
 
@@ -385,6 +385,4 @@ export function invalidateRouteCaches(): void {
     polylineCache.clear();
     variationsCache.clear();
 }
-
-export const clearRouteCaches = invalidateRouteCaches;
 

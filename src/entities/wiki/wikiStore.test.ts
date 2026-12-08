@@ -429,9 +429,6 @@ vi.mock("@shared/cache/artifactStore", () => ({
         putJson: vi.fn(async (relativeKey: string, data: unknown) => {
             memBlobs.set(relativeKey, structuredClone(data));
         }),
-        deleteJson: vi.fn(async (relativeKey: string) => {
-            memBlobs.delete(relativeKey);
-        }),
     },
 }));
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {Clock, RotateCw, X} from "lucide-react";
+import {Clock, RotateCw} from "lucide-react";
 
 import {
     type BusRoute,
@@ -24,7 +24,6 @@ export interface RouteScheduleModalProps {
     onClose: () => void;
     dayMode?: DayMode;
     isTodayWeekendOrHoliday?: boolean;
-    embedded?: boolean;
     initialLocation?: "origin" | "dest";
 }
 
@@ -36,7 +35,6 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
                                                                           onClose,
                                                                           dayMode = "AUTO",
                                                                           isTodayWeekendOrHoliday,
-                                                                          embedded = false,
                                                                           initialLocation,
                                                                       }) => {
     // Live clock for next departure countdown
@@ -179,7 +177,7 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
     const renderBodyContent = () => (
         <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 sm:space-y-4 custom-scrollbar flex-1 min-h-0">
             {/* 원주시 교통정보센터 공지사항 배너 */}
-            <NoticeBanner onClick={handleOpenNotice} compact={embedded}/>
+            <NoticeBanner onClick={handleOpenNotice}/>
 
             {isLoading ? (
                 <div className="py-16 text-center text-xs font-bold text-slate-400">
@@ -199,15 +197,12 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
                             destName={destName}
                             hourlyLocation={hourlyLocation}
                             onSelectLocation={setHourlyLocation}
-                            embedded={embedded}
                         />
                     )}
 
                     {/* View Switcher & Day Type Selector Bar */}
                     <div
-                        className={`flex ${
-                            embedded ? "flex-col" : "flex-col sm:flex-row sm:items-center"
-                        } justify-between gap-2 border-b border-black/5 dark:border-white/5 pb-2.5`}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-black/5 dark:border-white/5 pb-2.5"
                     >
                         <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-white/5 p-1 shrink-0">
                             <button
@@ -235,7 +230,7 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
                         </div>
 
                         {matchingVariants.length > 1 && (
-                            <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar-hidden">
+                            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                                 {matchingVariants.map((v) => (
                                     <button
                                         key={v.id}
@@ -297,7 +292,6 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
                                         ? UI_TEXT.TIMETABLE.DEST_TERMINAL_LABEL(destName)
                                         : UI_TEXT.TIMETABLE.ORIGIN_TERMINAL_LABEL(originName)
                                 }
-                                compact={embedded}
                                 departureLocation={hourlyLocation}
                             />
                         </div>
@@ -315,82 +309,12 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
                             onTableSearchChange={setTableSearch}
                             tableRef={tableRef}
                             onScrollToNextRow={scrollToNextRow}
-                            embedded={embedded}
                         />
                     )}
                 </>
             )}
         </div>
     );
-
-    if (embedded) {
-        return (
-            <div
-                role="region"
-                aria-label={UI_TEXT.TIMETABLE.MODAL_ARIA(routeName)}
-                className="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-[#11131a] select-none text-slate-900 dark:text-white"
-            >
-                {/* Embedded Header */}
-                <div
-                    className="px-4 py-3 border-b border-black/5 dark:border-white/5 bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                        <span
-                            className="px-2 py-0.5 rounded-lg text-xs font-black text-white shadow-xs shrink-0"
-                            style={{backgroundColor: routeMeta.colorTheme.main}}
-                        >
-                            {UI_TEXT.COMMON.ROUTE_NUMBER(routeName)}
-                        </span>
-                        <div className="min-w-0">
-                            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-                                {originName} ↔ {destName}
-                            </h2>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 truncate">
-                                    {UI_TEXT.TIMETABLE.RUNNING_TIMETABLE_SUBTITLE}
-                                </p>
-                                {formattedUpdatedAt && (
-                                    <span
-                                        className="inline-flex items-center gap-1 text-[9px] font-bold text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-white/10 px-1.5 py-0.2 rounded font-mono">
-                                        <Clock className="w-2.5 h-2.5 opacity-70 shrink-0"/>
-                                        <span>{UI_TEXT.TIMETABLE.UPDATED_SHORT(formattedUpdatedAt)}</span>
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => refreshSchedule()}
-                            disabled={isScheduleRefreshing}
-                            className="p-1.5 rounded-full bg-black/5 dark:bg-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white transition cursor-pointer active:scale-95 disabled:opacity-40"
-                            aria-label={UI_TEXT.TIMETABLE.REFRESH_TIMETABLE_ARIA}
-                            title={UI_TEXT.TIMETABLE.REFRESH_TIMETABLE_ARIA}
-                        >
-                            <RotateCw className={`w-3.5 h-3.5 ${isScheduleRefreshing ? "animate-spin" : ""}`}/>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="p-1.5 rounded-full bg-black/5 dark:bg-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white transition cursor-pointer active:scale-95"
-                            aria-label={UI_TEXT.TIMETABLE.CLOSE_TIMETABLE_ARIA}
-                        >
-                            <X className="w-3.5 h-3.5"/>
-                        </button>
-                    </div>
-                </div>
-
-                {renderBodyContent()}
-
-                <NoticeModal
-                    isOpen={isNoticeModalOpen}
-                    onClose={handleCloseNotice}
-                    initialNoticeId={selectedNoticeId}
-                />
-            </div>
-        );
-    }
 
     const modalIcon = (
         <span

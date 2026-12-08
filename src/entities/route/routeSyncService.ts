@@ -1,15 +1,15 @@
 import "server-only";
 
 import {createHash} from "crypto";
-import {revalidatePath} from "next/cache";
 
+import {SEOUL_CITY_CODE, WONJU_CITY_CODE} from "@entities/city/routeBoundary";
 import {
     CacheManager,
     getCachedOrFetch,
     invalidateCacheByPrefixAsync,
     setCached,
     trackBackgroundPromise
-} from "@shared/cache";
+} from "@shared/cache/server";
 import {artifactStore} from "@shared/cache/artifactStore";
 import {distributedCache} from "@shared/cache/distributedCache";
 import {UI_TEXT} from "@shared/config/locale";
@@ -22,7 +22,7 @@ import {
     smoothPolylineSpline,
 } from "./polylineChunker";
 
-const DEFAULT_CITY_CODE = "32020"; // Wonju
+const DEFAULT_CITY_CODE = WONJU_CITY_CODE;
 const ROUTES_CRON_STATUS_KEY = "cron:status:routes";
 const getRoutesCursorKey = (cityCode: string) => `cron:cursor:routes:${cityCode}`;
 const getRoutesSyncLockKey = (cityCode: string) => `lock:routes:refresh:${cityCode}`;
@@ -76,10 +76,6 @@ interface TagoRouteItem {
     routetp?: string;
     startnodenm?: string;
     endnodenm?: string;
-}
-
-function calculatePolylineDistanceMeters(coords: [number, number][]): number {
-    return calculatePolylineMeters(coords);
 }
 
 export interface RouteRefreshOptions {
@@ -191,8 +187,8 @@ async function assembleRoutePolyline(params: {
     }
 
     const totalDist =
-        calculatePolylineDistanceMeters(finalUp) +
-        (hasBothDirections ? calculatePolylineDistanceMeters(finalDown) : 0);
+        calculatePolylineMeters(finalUp) +
+        (hasBothDirections ? calculatePolylineMeters(finalDown) : 0);
 
     return {
         route_id: routeId,
@@ -223,7 +219,7 @@ export async function refreshRouteData(
     const isQuick = options.mode === "quick";
     const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_SYNC_TIME_BUDGET_MS;
 
-    if (cityCode !== "11" && !hasPublicApiKey()) {
+    if (cityCode !== SEOUL_CITY_CODE && !hasPublicApiKey()) {
         return {
             success: false,
             refreshed: false,
@@ -255,7 +251,7 @@ export async function refreshRouteData(
     try {
         console.log(`[RouteSyncService] Starting route sync (cityCode: ${cityCode}, mode: ${options.mode || "standard"}, cursor: ${options.cursor ?? (options.resume ? "resume" : 0)})...`);
 
-        const {fetchCityRoutes, fetchRouteStops} = await import("@entities/bus");
+        const {fetchCityRoutes, fetchRouteStops} = await import("@entities/bus/server");
 
         // 1. Fetch route list via unified TAGO/Seoul client (key rotation + rate limiting + circuit breaker)
         let allRoutes: TagoRouteItem[];
@@ -398,11 +394,6 @@ export async function refreshRouteData(
                 `route-stops:${cityCode}:`,
             ]);
         }
-        try {
-            revalidatePath("/api/route-stops");
-        } catch {
-            // Silently ignore outside Next.js request context
-        }
 
         const elapsedMs = Date.now() - startTime;
         console.log(
@@ -454,9 +445,9 @@ export async function generateSingleRoutePolyline(
     return polylineGenerationCache.getOrFetch(cacheKey, async () => {
         try {
             // 0. For Seoul ("11"), use official TOPIS road-snapped polyline & stop sequence directly
-            if (cityCode === "11") {
+            if (cityCode === SEOUL_CITY_CODE) {
                 try {
-                    const {fetchSeoulRoutePolyline} = await import("@entities/bus");
+                    const {fetchSeoulRoutePolyline} = await import("@entities/bus/server");
                     const seoulPolyline = await fetchSeoulRoutePolyline(routeId, routeNo);
                     if (seoulPolyline && seoulPolyline.stops?.length && !seoulPolyline.is_fallback) {
                         setCached(`polyline:${cityCode}:${routeId}`, seoulPolyline);
@@ -480,7 +471,7 @@ export async function generateSingleRoutePolyline(
 
             // 1. Fetch route through-stations via unified transit client (with L1 + Redis cache)
             try {
-                const {fetchRouteStops, getCachedCityRoutes} = await import("@entities/bus");
+                const {fetchRouteStops, getCachedCityRoutes} = await import("@entities/bus/server");
                 const cachedStops = await getCachedOrFetch(
                     `bus-stops:${cityCode}:${routeId}`,
                     () => fetchRouteStops(routeId, cityCode),

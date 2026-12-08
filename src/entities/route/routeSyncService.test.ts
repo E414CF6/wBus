@@ -25,7 +25,7 @@ const {
     mockGetStatus: vi.fn().mockReturnValue({configured: false, backend: "memory"}),
 }));
 
-vi.mock("@entities/bus", () => ({
+vi.mock("@entities/bus/server", () => ({
     fetchCityRoutes: mockFetchCityRoutes,
     fetchRouteStops: mockFetchRouteStops,
 }));

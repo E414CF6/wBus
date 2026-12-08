@@ -49,11 +49,3 @@ export function getDb(): WikiDatabase {
     _db = drizzle(_pool, {schema});
     return _db;
 }
-
-export async function closeDb(): Promise<void> {
-    if (_pool) {
-        await _pool.end();
-        _pool = null;
-        _db = null;
-    }
-}

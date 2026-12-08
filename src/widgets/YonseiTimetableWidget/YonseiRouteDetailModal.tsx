@@ -17,8 +17,6 @@ export const YonseiRouteDetailModal: React.FC<YonseiRouteDetailModalProps> = ({
                                                                                   route,
                                                                                   allYonseiRoutes,
                                                                                   onClose,
-                                                                                  isBookmarked: _isBookmarked,
-                                                                                  onToggleBookmark: _onToggleBookmark,
                                                                                   onSelectMapRoute,
                                                                                   currentTime,
                                                                               }) => {
@@ -46,7 +44,6 @@ export const YonseiRouteDetailModal: React.FC<YonseiRouteDetailModalProps> = ({
         allYonseiRoutes,
         tableSearch,
         now,
-        selectedFootnote,
     });
 
     const isOpen = Boolean(route);
@@ -74,7 +71,6 @@ export const YonseiRouteDetailModal: React.FC<YonseiRouteDetailModalProps> = ({
                     <RouteDetailHeader
                         targetRouteNo={targetRouteNo}
                         locationLabel={locationLabel}
-                        isSingleSchedule={isSingleSchedule}
                         onClose={onClose}
                         onSelectMapRoute={onSelectMapRoute}
                         currentHourStr={currentHourStr}

@@ -1,32 +1,46 @@
 "use client";
 
-import {useCallback, useEffect, useState} from "react";
+import {useCallback} from "react";
+import {WONJU_CITY_CODE, WONJU_DEFAULT_ROUTES} from "@entities/city/routeBoundary";
 import {getBookmarkStorageKey, getRecentRoutesStorageKey} from "@shared/config/env";
 import {triggerHaptic} from "@shared/utils/haptics";
+import {
+    readSyncedLocalStorage,
+    useSyncedLocalStorage,
+} from "@shared/utils/useSyncedLocalStorage";
 
-export const WONJU_DEFAULT_BOOKMARKS = ["30", "34", "34-1"];
+export const WONJU_DEFAULT_BOOKMARKS: string[] = [...WONJU_DEFAULT_ROUTES];
 export const EMPTY_DEFAULT_BOOKMARKS: string[] = [];
 
 export const BOOKMARKS_SYNC_EVENT = "wbus:bookmarks-updated";
 export const RECENT_ROUTES_SYNC_EVENT = "wbus:recent-routes-updated";
+
+const EMPTY_RECENT_ROUTES: string[] = [];
+
+function parseStringArrayWithFallback(raw: string | null, fallback: string[]): string[] {
+    if (!raw) return fallback;
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+function parseRecentRoutes(raw: string | null): string[] {
+    return parseStringArrayWithFallback(raw, EMPTY_RECENT_ROUTES);
+}
 
 /**
  * Pure storage helpers for bookmarks
  */
 export function loadBookmarksFromStorage(storageKey: string, fallback: string[]): string[] {
     if (typeof window === "undefined") return fallback;
-    try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-                return parsed;
-            }
-        }
-        return fallback;
-    } catch {
-        return fallback;
-    }
+    return readSyncedLocalStorage(
+        storageKey,
+        (raw) => parseStringArrayWithFallback(raw, fallback),
+        fallback
+    );
 }
 
 export function toggleBookmarkInList(current: string[], routeName: string): string[] {
@@ -38,19 +52,8 @@ export function toggleBookmarkInList(current: string[], routeName: string): stri
  * Pure storage helpers for recent routes
  */
 export function loadRecentRoutesFromStorage(storageKey: string): string[] {
-    if (typeof window === "undefined") return [];
-    try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-                return parsed;
-            }
-        }
-        return [];
-    } catch {
-        return [];
-    }
+    if (typeof window === "undefined") return EMPTY_RECENT_ROUTES;
+    return readSyncedLocalStorage(storageKey, parseRecentRoutes, EMPTY_RECENT_ROUTES);
 }
 
 export function updateRecentRoutesList(current: string[], routeName: string, maxCount: number = 6): string[] {
@@ -62,29 +65,21 @@ export function updateRecentRoutesList(current: string[], routeName: string, max
 /**
  * Hook to manage city-scoped bookmarked bus routes with multi-tab & cross-component sync.
  */
-export function useRouteBookmarks(cityCode: string = "32020") {
+export function useRouteBookmarks(cityCode: string = WONJU_CITY_CODE) {
     const storageKey = getBookmarkStorageKey(cityCode);
-    const defaultBookmarks = cityCode === "32020" ? WONJU_DEFAULT_BOOKMARKS : EMPTY_DEFAULT_BOOKMARKS;
+    const defaultBookmarks = cityCode === WONJU_CITY_CODE ? WONJU_DEFAULT_BOOKMARKS : EMPTY_DEFAULT_BOOKMARKS;
 
-    const [bookmarks, setBookmarks] = useState<string[]>(defaultBookmarks);
+    const parseBookmarks = useCallback(
+        (raw: string | null) => parseStringArrayWithFallback(raw, defaultBookmarks),
+        [defaultBookmarks]
+    );
 
-    const syncBookmarks = useCallback(() => {
-        setBookmarks(loadBookmarksFromStorage(storageKey, defaultBookmarks));
-    }, [storageKey, defaultBookmarks]);
-
-    useEffect(() => {
-        const frameId = requestAnimationFrame(() => {
-            syncBookmarks();
-        });
-        const handleSync = () => syncBookmarks();
-        window.addEventListener(BOOKMARKS_SYNC_EVENT, handleSync);
-        window.addEventListener("storage", handleSync);
-        return () => {
-            cancelAnimationFrame(frameId);
-            window.removeEventListener(BOOKMARKS_SYNC_EVENT, handleSync);
-            window.removeEventListener("storage", handleSync);
-        };
-    }, [syncBookmarks]);
+    const {value: bookmarks, setValue: setBookmarks} = useSyncedLocalStorage<string[]>({
+        storageKey,
+        syncEventName: BOOKMARKS_SYNC_EVENT,
+        defaultValue: defaultBookmarks,
+        parse: parseBookmarks,
+    });
 
     const isBookmarked = useCallback(
         (routeName: string) => bookmarks.includes(routeName),
@@ -94,19 +89,14 @@ export function useRouteBookmarks(cityCode: string = "32020") {
     const toggleBookmark = useCallback(
         (routeName: string) => {
             if (typeof window === "undefined") return;
-            const current = loadBookmarksFromStorage(storageKey, bookmarks);
-            const next = toggleBookmarkInList(current, routeName);
-
-            setBookmarks(next);
-            triggerHaptic(current.includes(routeName) ? "light" : "medium");
-            try {
-                localStorage.setItem(storageKey, JSON.stringify(next));
-                window.dispatchEvent(new CustomEvent(BOOKMARKS_SYNC_EVENT));
-            } catch {
-                // Ignore storage error
-            }
+            let wasBookmarked = false;
+            setBookmarks((current) => {
+                wasBookmarked = current.includes(routeName);
+                return toggleBookmarkInList(current, routeName);
+            });
+            triggerHaptic(wasBookmarked ? "light" : "medium");
         },
-        [bookmarks, storageKey]
+        [setBookmarks]
     );
 
     return {
@@ -119,43 +109,22 @@ export function useRouteBookmarks(cityCode: string = "32020") {
 /**
  * Hook to manage city-scoped recently viewed routes with multi-tab sync.
  */
-export function useRecentRoutes(cityCode: string = "32020", maxCount: number = 6) {
+export function useRecentRoutes(cityCode: string = WONJU_CITY_CODE, maxCount: number = 6) {
     const storageKey = getRecentRoutesStorageKey(cityCode);
-    const [recentRoutes, setRecentRoutes] = useState<string[]>([]);
 
-    const syncRecents = useCallback(() => {
-        setRecentRoutes(loadRecentRoutesFromStorage(storageKey));
-    }, [storageKey]);
-
-    useEffect(() => {
-        const frameId = requestAnimationFrame(() => {
-            syncRecents();
-        });
-        const handleSync = () => syncRecents();
-        window.addEventListener(RECENT_ROUTES_SYNC_EVENT, handleSync);
-        window.addEventListener("storage", handleSync);
-        return () => {
-            cancelAnimationFrame(frameId);
-            window.removeEventListener(RECENT_ROUTES_SYNC_EVENT, handleSync);
-            window.removeEventListener("storage", handleSync);
-        };
-    }, [syncRecents]);
+    const {value: recentRoutes, setValue: setRecentRoutes} = useSyncedLocalStorage<string[]>({
+        storageKey,
+        syncEventName: RECENT_ROUTES_SYNC_EVENT,
+        defaultValue: EMPTY_RECENT_ROUTES,
+        parse: parseRecentRoutes,
+    });
 
     const addRecentRoute = useCallback(
         (routeName: string) => {
             if (typeof window === "undefined" || !routeName) return;
-            const current = loadRecentRoutesFromStorage(storageKey);
-            const next = updateRecentRoutesList(current, routeName, maxCount);
-
-            setRecentRoutes(next);
-            try {
-                localStorage.setItem(storageKey, JSON.stringify(next));
-                window.dispatchEvent(new CustomEvent(RECENT_ROUTES_SYNC_EVENT));
-            } catch {
-                // Ignore
-            }
+            setRecentRoutes((current) => updateRecentRoutesList(current, routeName, maxCount));
         },
-        [maxCount, storageKey]
+        [maxCount, setRecentRoutes]
     );
 
     return {

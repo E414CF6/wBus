@@ -1,5 +1,4 @@
 import type {Metadata} from "next";
-import {redirect} from "next/navigation";
 import {MainApp} from "@widgets/AppShell";
 import {UI_TEXT} from "@shared/config/locale";
 
@@ -11,15 +10,6 @@ export const metadata: Metadata = {
     },
 };
 
-export default async function HomePage({
-                                           searchParams,
-                                       }: {
-    searchParams: Promise<{ page?: string }>;
-}) {
-    const sp = await searchParams;
-    if (sp.page === "wiki") {
-        redirect("/");
-    }
-
+export default function HomePage() {
     return <MainApp/>;
 }

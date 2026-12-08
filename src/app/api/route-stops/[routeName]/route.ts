@@ -2,9 +2,9 @@ import {ApiValidators, createApiHandler} from "@shared/api";
 import type {BusStop} from "@entities/station/types";
 import type {GeoPolyline} from "@entities/route/types";
 import {buildCacheControl} from "@shared/cache/cachePolicy";
-import {getCachedOrFetch, peekCached} from "@shared/cache";
+import {getCachedOrFetch, peekCached} from "@shared/cache/server";
 import {mapWithConcurrencyLimit} from "@shared/utils/concurrency";
-import {fetchRouteStops, getCachedCityRoutes} from "@entities/bus";
+import {fetchRouteStops, getCachedCityRoutes} from "@entities/bus/server";
 import {filterRouteIdsByCity} from "@entities/city";
 
 // Always treat this route as dynamic to avoid static build-time serialization
@@ -91,12 +91,12 @@ const CACHE_CONTROL = buildCacheControl({
 
 export const GET = createApiHandler<BusStop[]>({
     paramKey: "routeName",
-    cacheKey: (id, req) => {
-        const cityCode = ApiValidators.resolveCityCode(req ? new URL(req.url).searchParams.get("cityCode") : null);
+    cacheKey: (id, ctx) => {
+        const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return `route-stops:${cityCode}:${id}`;
     },
-    fetcher: async (routeName, req) => {
-        const cityCode = ApiValidators.resolveCityCode(req ? new URL(req.url).searchParams.get("cityCode") : null);
+    fetcher: async (routeName, ctx) => {
+        const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return await getRouteStopsForCity(routeName, cityCode);
     },
     ttl: 3600,

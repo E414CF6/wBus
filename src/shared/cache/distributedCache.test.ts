@@ -5,6 +5,7 @@ import {getCachedOrFetch, invalidateCacheByPrefix, invalidateCacheByPrefixAsync}
 describe("distributedCache & L1/L2 integration", () => {
     afterEach(() => {
         vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
         vi.useRealTimers();
         resetDistributedCacheClientForTest();
         invalidateCacheByPrefix("dist-test:");
@@ -67,8 +68,14 @@ describe("distributedCache & L1/L2 integration", () => {
     });
 
     it("guards L2 lookup with l2TimeoutMs so slow Redis does not stall origin fetch", async () => {
-        const neverSettling = new Promise<null>(() => undefined);
-        const getSpy = vi.spyOn(distributedCache, "get").mockReturnValueOnce(neverSettling);
+        vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://mock-upstash.local");
+        vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "mock-token");
+        resetDistributedCacheClientForTest();
+
+        const setSpy = vi.spyOn(distributedCache, "set").mockResolvedValueOnce(true);
+        const fetchSpy = vi.fn(() => new Promise<Response>(() => undefined));
+        vi.stubGlobal("fetch", fetchSpy);
+
         const originFetcher = vi.fn().mockResolvedValue(["origin-ok"]);
 
         const res = await getCachedOrFetch("dist-test:timeout", originFetcher, {
@@ -80,7 +87,8 @@ describe("distributedCache & L1/L2 integration", () => {
         expect(res.data).toEqual(["origin-ok"]);
         expect(res.meta?.layer).toBe("origin");
         expect(originFetcher).toHaveBeenCalledTimes(1);
-        getSpy.mockRestore();
+        expect(fetchSpy).toHaveBeenCalled();
+        setSpy.mockRestore();
     });
 
     it("invalidates both L1 and L2 prefixes via invalidateCacheByPrefixAsync", async () => {

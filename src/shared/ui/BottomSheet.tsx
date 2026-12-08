@@ -182,5 +182,3 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         document.body
     );
 };
-
-export default BottomSheet;

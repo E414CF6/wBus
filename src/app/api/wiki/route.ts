@@ -1,8 +1,8 @@
 import {type NextRequest, NextResponse} from "next/server";
 import {WikiCreatePayloadSchema} from "@entities/wiki";
-import {createWikiPage, enforceWikiRateLimit, listWikiPages, resolveEditorInfo,} from "@entities/wiki/server";
+import {createWikiPage, listWikiPages} from "@entities/wiki/server";
 import {UI_TEXT} from "@shared/config/locale";
-import {extractClientIp, handleWikiApiError, WIKI_NO_STORE_HEADERS} from "./wikiApiUtils";
+import {authorizeWikiMutation, handleWikiApiError, WIKI_NO_STORE_HEADERS} from "./wikiApiUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -43,16 +43,8 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Honeypot check
-        if (parsed.data.website && parsed.data.website.trim().length > 0) {
-            return NextResponse.json(
-                {error: UI_TEXT.WIKI.API_ERRORS.BAD_REQUEST},
-                {status: 400, headers: WIKI_NO_STORE_HEADERS}
-            );
-        }
-
-        const editor = resolveEditorInfo(parsed.data.nickname, extractClientIp(request));
-        await enforceWikiRateLimit(editor.editorId, "create");
+        const auth = await authorizeWikiMutation(request, parsed.data, "create");
+        if ("response" in auth) return auth.response;
 
         const created = await createWikiPage({
             slug: parsed.data.slug,
@@ -64,7 +56,7 @@ export async function POST(request: NextRequest) {
             tags: parsed.data.tags,
             markdownBody: parsed.data.markdownBody,
             summary: parsed.data.summary,
-            editor,
+            editor: auth.editor,
         });
 
         return NextResponse.json(created, {status: 201, headers: WIKI_NO_STORE_HEADERS});

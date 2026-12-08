@@ -70,29 +70,6 @@ export function loadFromLocalFile(): RouteDataset | null {
     });
 }
 
-export function mergeRouteDatasets(base: RouteDataset, partial: RouteDataset): RouteDataset {
-    if (!base.routes || base.routes.length === 0) return partial;
-    if (!partial.routes || partial.routes.length === 0) return base;
-
-    const routeMap = new Map<string, (typeof base.routes)[0]>();
-    for (const route of base.routes) {
-        const key = `${route.routeNo}_${route.dayType || "매일"}`;
-        routeMap.set(key, route);
-    }
-    for (const route of partial.routes) {
-        const key = `${route.routeNo}_${route.dayType || "매일"}`;
-        routeMap.set(key, route);
-    }
-
-    const mergedRoutes = Array.from(routeMap.values());
-    return {
-        updatedAt: partial.updatedAt || new Date().toISOString(),
-        sourceUrl: partial.sourceUrl || base.sourceUrl,
-        totalRoutes: mergedRoutes.length,
-        routes: mergedRoutes,
-    };
-}
-
 export function getCacheMetadata(data?: RouteDataset | null): CacheMetadata {
     const updatedAt = data?.updatedAt || new Date().toISOString();
     const totalRoutes = data?.routes ? data.routes.length : 0;

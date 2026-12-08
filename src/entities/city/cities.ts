@@ -182,7 +182,6 @@ export function resolveInitialCity({
                                        savedCode,
                                    }: {
     search?: string;
-    pathname?: string;
     savedCode?: string | null;
 }): CityInfo {
     const params = new URLSearchParams(search ?? "");
@@ -277,7 +276,7 @@ export const MAJOR_CITY_PRIORITY_CODES: readonly string[] = [
     "38070", // 김해시
     "37010", // 포항시
     "39",    // 제주도
-    "37040", // 구미시
+    "37050", // 구미시
     "38030", // 진주시
     "32020", // 원주시
     "32010", // 춘천시
@@ -313,16 +312,16 @@ export const MAJOR_CITY_PRIORITY_CODES: readonly string[] = [
     "35050", // 남원시
     "35060", // 김제시
     "36040", // 나주시
-    "36050", // 광양시
-    "37090", // 경산시
-    "37050", // 안동시
+    "36060", // 광양시
+    "37100", // 경산시
+    "37040", // 안동시
     "37030", // 김천시
     "37060", // 영주시
-    "37070", // 상주시
-    "37080", // 영천시
-    "37100", // 문경시
+    "37080", // 상주시
+    "37070", // 영천시
+    "37090", // 문경시
     "38050", // 통영시
-    "38040", // 사천시
+    "38060", // 사천시
     "38080", // 밀양시
     "32050", // 태백시
     "34070", // 계룡시

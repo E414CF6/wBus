@@ -71,7 +71,7 @@ export default tseslint.config(// Ignored paths
             // Allow non-null assertions (commonly used with Map.get()!)
             "@typescript-eslint/no-non-null-assertion": "off",
 
-            // Allow @ts-expect-error with description (used for Leaflet plugin interop)
+            // Allow @ts-expect-error with description
             "@typescript-eslint/ban-ts-comment": ["error", {
                 "ts-expect-error": "allow-with-description", "ts-ignore": true, "ts-nocheck": true,
             },],

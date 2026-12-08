@@ -6,8 +6,6 @@ import Link from "next/link";
 import {UI_TEXT} from "@shared/config/locale";
 
 export interface FooterProps {
-    /** @deprecated Kept optional for caller compatibility */
-    isCampusPage?: boolean;
     /** Optional client-side handler when clicking the Live Map link from an embedded view */
     onMapClick?: () => void;
 }

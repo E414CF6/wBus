@@ -1,15 +1,3 @@
-export type BusItem = {
-    routeid?: string;
-    routenm: string;
-    gpslati: number;
-    gpslong: number;
-    vehicleno: string;
-    nodenm?: string;
-    nodeid?: string;
-    nodeord?: number;
-};
+export type {BusItem, LiveConnectionStatus, RawCityRoute} from "@shared/types/transit";
 
-export type {LiveConnectionStatus} from "@shared/types/bus";
-
-export type BusDataError = | "ERR:NONE_RUNNING" | "ERR:NETWORK" | "ERR:INVALID_ROUTE" | null;
-
+export type BusDataError = "ERR:NONE_RUNNING" | "ERR:NETWORK" | "ERR:INVALID_ROUTE" | null;

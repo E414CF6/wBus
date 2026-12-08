@@ -1,4 +1,4 @@
-export type LiveConnectionStatus = "connecting" | "connected" | "fallback" | "suspended";
+export type {LiveConnectionStatus} from "./transit";
 
 export interface ApiResponse<T = unknown, M = unknown> {
     success: boolean;
@@ -9,6 +9,4 @@ export interface ApiResponse<T = unknown, M = unknown> {
     error?: string;
     elapsedMs?: number;
 }
-
-export type {DayMode} from "./navigation";
 

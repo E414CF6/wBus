@@ -1,8 +1,9 @@
 "use client";
 
-import {useCallback, useSyncExternalStore} from "react";
+import {useCallback} from "react";
 import useSWR, {mutate as globalMutate} from "swr";
 import {UI_TEXT} from "@shared/config/locale";
+import {useIsClient} from "@shared/ui/useIsClient";
 import type {
     WikiDiscussionsResponse,
     WikiDiscussionStatus,
@@ -134,9 +135,6 @@ export function useWikiDiscussions(
     });
 }
 
-const emptySubscribe = () => () => {
-};
-
 function readNicknameFromStorage(): string {
     if (typeof window === "undefined") return "";
     try {
@@ -147,11 +145,8 @@ function readNicknameFromStorage(): string {
 }
 
 export function useWikiNickname() {
-    const stored = useSyncExternalStore(
-        emptySubscribe,
-        readNicknameFromStorage,
-        () => ""
-    );
+    const isClient = useIsClient();
+    const stored = isClient ? readNicknameFromStorage() : "";
 
     const saveNickname = useCallback((nickname: string) => {
         if (typeof window === "undefined") return;

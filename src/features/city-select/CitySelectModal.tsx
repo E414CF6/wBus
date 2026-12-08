@@ -301,7 +301,7 @@ export const CitySelectModal: React.FC<CitySelectModalProps> = ({isOpen, onClose
                 {/* Filter Tabs: 전체 / 즐겨찾기 / 6대 권역 */}
                 {!searchQuery && (
                     <div
-                        className="flex items-center gap-1.5 pt-0.5 overflow-x-auto custom-scrollbar-hidden select-none">
+                        className="flex items-center gap-1.5 pt-0.5 overflow-x-auto no-scrollbar select-none">
                         {CITY_TABS.map((tab) => {
                             const isSelected = selectedTab === tab.id;
                             const count = regionCounts[tab.id] ?? 0;

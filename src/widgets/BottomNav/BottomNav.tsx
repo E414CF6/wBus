@@ -1,11 +1,12 @@
 "use client";
 
-import React, {memo, useCallback, useEffect, useMemo, useState} from "react";
+import React, {memo, useCallback, useMemo, useState} from "react";
 import {BookOpen, Bus, ChevronDown, Compass, MapIcon, MapPin, MapPinPlus, Settings, Sparkles, X,} from "lucide-react";
 
 import {APP_CONFIG, MAP_SETTINGS} from "@shared/config/env";
 import {UI_TEXT} from "@shared/config/locale";
 import {useAppMapContext} from "@shared/context/AppMapContext";
+import {useMapUIActions, useMapUIState} from "@shared/context/MapUIContext";
 import {useIsDesktop} from "@shared/ui/useIsDesktop";
 import {useCityContext} from "@entities/city";
 import {getRouteMeta} from "@entities/route";
@@ -18,16 +19,8 @@ import {BusListDrawer} from "./BusListDrawer";
 
 import type {BusItem, LiveConnectionStatus} from "@entities/bus/types";
 import type {DirectionCode} from "@entities/route/types";
-import type {DayMode} from "@shared/types/navigation";
-
-export type {DayMode};
 
 export interface BottomNavProps {
-    // Timetable day mode options (Wonju only)
-    dayMode?: DayMode;
-    onDayModeChange?: (mode: DayMode) => void;
-    isTodayWeekendOrHoliday?: boolean;
-
     // Real-time Map & Route options
     allRoutes?: string[];
     selectedRoute?: string;
@@ -36,7 +29,6 @@ export interface BottomNavProps {
     onSelectVariant?: (variantId: string | null) => void;
     runningBuses?: BusItem[];
     getDirection?: (nodeId: string | null | undefined, nodeOrd: number, routeId?: string | null) => DirectionCode;
-    onBusClick?: (lat: number, lng: number) => void;
     connectionStatus?: LiveConnectionStatus;
     hasFetched?: boolean;
     lastUpdated?: number | null;
@@ -46,7 +38,6 @@ export interface BottomNavProps {
     isPinPlacementMode?: boolean;
     isYonseiPage?: boolean;
     onSwitchToMap?: () => void;
-    className?: string;
 }
 
 /**
@@ -57,9 +48,6 @@ export interface BottomNavProps {
  * - Settings Modal Trigger (Yonsei options, Theme, DayMode, Device Preferences)
  */
 function BottomNavComponent({
-                                dayMode: _dayMode = "AUTO",
-                                onDayModeChange: _onDayModeChange,
-                                isTodayWeekendOrHoliday: _isTodayWeekendOrHoliday = false,
                                 allRoutes = [],
                                 selectedRoute = "",
                                 onSelectRoute,
@@ -67,7 +55,6 @@ function BottomNavComponent({
                                 onSelectVariant,
                                 runningBuses = [],
                                 getDirection,
-                                onBusClick,
                                 connectionStatus = "connected",
                                 hasFetched = true,
                                 lastUpdated,
@@ -77,7 +64,6 @@ function BottomNavComponent({
                                 isPinPlacementMode = false,
                                 isYonseiPage = false,
                                 onSwitchToMap,
-                                className = "",
                             }: BottomNavProps) {
     const {map} = useAppMapContext();
     const {
@@ -89,7 +75,8 @@ function BottomNavComponent({
 
     // SSR-safe desktop breakpoint subscription and modal/drawer states
     const isDesktop = useIsDesktop();
-    const [isMobileBusListOpen, setIsMobileBusListOpen] = useState(false);
+    const {isMobileBusListOpen} = useMapUIState();
+    const {setMobileBusListOpen, closeStopPopups} = useMapUIActions();
     const isBusListOpen = !isYonseiPage && (isDesktop || isMobileBusListOpen);
     const [isCityModalOpen, setIsCityModalOpen] = useState(false);
     const [isRoutePickerOpen, setIsRoutePickerOpen] = useState(false);
@@ -100,7 +87,7 @@ function BottomNavComponent({
             triggerHaptic("selection");
             onSwitchToMap?.();
             if (!isDesktop) {
-                setIsMobileBusListOpen(true);
+                setMobileBusListOpen(true);
             }
             return;
         }
@@ -109,31 +96,15 @@ function BottomNavComponent({
         }
         triggerHaptic("selection");
         const next = !isMobileBusListOpen;
-        setIsMobileBusListOpen(next);
-        if (next && typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("wbus:close-stop-popup"));
-            window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
+        setMobileBusListOpen(next);
+        if (next) {
+            closeStopPopups();
         }
-    }, [isYonseiPage, onSwitchToMap, isDesktop, isMobileBusListOpen]);
-
-    // Listen to close/open bus list custom events
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const handleCloseBusList = () => setIsMobileBusListOpen(false);
-        const handleOpenBusList = () => setIsMobileBusListOpen(true);
-        window.addEventListener("wbus:close-bus-list", handleCloseBusList);
-        window.addEventListener("wbus:open-bus-list", handleOpenBusList);
-        return () => {
-            window.removeEventListener("wbus:close-bus-list", handleCloseBusList);
-            window.removeEventListener("wbus:open-bus-list", handleOpenBusList);
-        };
-    }, []);
+    }, [isYonseiPage, onSwitchToMap, isDesktop, isMobileBusListOpen, setMobileBusListOpen, closeStopPopups]);
 
     const handleDefaultBusClick = useCallback(
         (lat: number, lng: number) => {
-            if (onBusClick) {
-                onBusClick(lat, lng);
-            } else if (map) {
+            if (map) {
                 map.flyTo({
                     center: [lng, lat],
                     zoom: map.getZoom(),
@@ -141,7 +112,7 @@ function BottomNavComponent({
                 });
             }
         },
-        [onBusClick, map]
+        [map]
     );
 
     const handleRecenterCity = useCallback(() => {
@@ -193,7 +164,7 @@ function BottomNavComponent({
                 <BusListDrawer
                     isOpen={isBusListOpen}
                     onClose={() => {
-                        if (!isDesktop) setIsMobileBusListOpen(false);
+                        if (!isDesktop) setMobileBusListOpen(false);
                     }}
                     selectedRoute={selectedRoute}
                     runningBuses={runningBuses}
@@ -213,7 +184,7 @@ function BottomNavComponent({
                     isYonseiPage
                         ? "max-w-[calc(100vw-1rem)]"
                         : "lg:left-[calc(50%+198px)] xl:left-[calc(50%+218px)] max-w-[calc(100vw-1rem)] lg:max-w-[calc(100vw-428px)] xl:max-w-[calc(100vw-468px)]"
-                } -translate-x-1/2 z-50 pointer-events-auto flex flex-col items-center gap-2.5 sm:w-auto ${className}`}
+                } -translate-x-1/2 z-50 pointer-events-auto flex flex-col items-center gap-2.5 sm:w-auto`}
             >
                 {/* Floating Region Switch Prompt Pill */}
                 {!isYonseiPage && hasPendingRegion && detectedCity && !isBusListOpen && (
@@ -258,7 +229,7 @@ function BottomNavComponent({
                     className="relative max-w-full bg-white/92 dark:bg-[#11131a]/92 backdrop-blur-3xl border border-black/8 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.16)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.6)] rounded-full transition-all duration-300 select-none overflow-hidden shrink-0"
                 >
                     <div
-                        className="flex w-full items-center gap-0.5 sm:gap-1.5 p-1 sm:p-1.5 px-1.5 sm:px-3 overflow-x-auto scrollbar-hide custom-scrollbar-hidden scroll-smooth touch-pan-x overscroll-x-contain">
+                        className="flex w-full items-center gap-0.5 sm:gap-1.5 p-1 sm:p-1.5 px-1.5 sm:px-3 overflow-x-auto no-scrollbar scroll-smooth touch-pan-x overscroll-x-contain">
                         {/* Brand Logo & Title (Switch to Map or Recenter on Current City) */}
                         <button
                             type="button"

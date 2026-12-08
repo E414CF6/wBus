@@ -1,13 +1,13 @@
 import {describe, expect, it} from "vitest";
+import {isWithinSeoulBounds} from "./seoulApi";
 import {
     extractSeoulWsItems,
-    isWithinSeoulBounds,
     mapSeoulRouteType,
     mapSeoulVehicleType,
     normalizeSeoulBusPosItem,
     parseSeoulXmlItems,
     type SeoulBusPosItem,
-} from "./seoulApi";
+} from "./seoul/seoulParser";
 import {getRouteOperatingWindow, isRouteInServiceWindow} from "./routeWindow";
 
 describe("Seoul Bus OpenAPI (ws.bus.go.kr / TOPIS) parser & normalizer", () => {

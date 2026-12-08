@@ -3,9 +3,10 @@
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Marker} from "react-map-gl/maplibre";
 import {MapPin} from "lucide-react";
-import {useWikiPins, type WikiPageSummary} from "@entities/wiki";
+import {resolveWikiPinTheme, useWikiPins, type WikiPageSummary} from "@entities/wiki";
 import {UI_TEXT} from "@shared/config/locale";
 import {useAppMapContext} from "@shared/context/AppMapContext";
+import {useMapUIActions} from "@shared/context/MapUIContext";
 import {triggerHaptic} from "@shared/utils/haptics";
 import {
     estimateWikiPinDimensions,
@@ -15,7 +16,6 @@ import {
     useMapPinObstacles,
     type ViewportBoundsBox,
 } from "./lib/pinOverlapLayout";
-import {resolveWikiPinTheme} from "./lib/wikiPinTheme";
 
 export interface WikiPinMarkerProps {
     enabled?: boolean;
@@ -42,6 +42,7 @@ export const WikiPinMarker = memo(function WikiPinMarker({
                                                              onPinContextMenu,
                                                          }: WikiPinMarkerProps) {
     const {map} = useAppMapContext();
+    const {closeAllMapOverlays} = useMapUIActions();
     const {data} = useWikiPins({enabled});
     const pins = useMemo(() => data?.pages ?? [], [data?.pages]);
     const externalObstacles = useMapPinObstacles("wiki");
@@ -81,15 +82,11 @@ export const WikiPinMarker = memo(function WikiPinMarker({
         };
 
         syncViewport();
-        map.on("move", syncViewport);
-        map.on("zoom", syncViewport);
         map.on("moveend", syncViewport);
         map.on("zoomend", syncViewport);
 
         return () => {
             if (rafId !== null) cancelAnimationFrame(rafId);
-            map.off("move", syncViewport);
-            map.off("zoom", syncViewport);
             map.off("moveend", syncViewport);
             map.off("zoomend", syncViewport);
         };
@@ -115,11 +112,7 @@ export const WikiPinMarker = memo(function WikiPinMarker({
                 return;
             }
             triggerHaptic("selection");
-            if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("wbus:close-stop-popup"));
-                window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
-                window.dispatchEvent(new CustomEvent("wbus:close-bus-list"));
-            }
+            closeAllMapOverlays();
             if (map && typeof page.lat === "number" && typeof page.lng === "number") {
                 map.flyTo({
                     center: [page.lng, page.lat],
@@ -129,7 +122,7 @@ export const WikiPinMarker = memo(function WikiPinMarker({
             }
             onSelectWikiPin(page.slug);
         },
-        [isPinPlacementMode, map, onSelectWikiPin],
+        [isPinPlacementMode, closeAllMapOverlays, map, onSelectWikiPin],
     );
 
     const {visiblePins, displayMode} = useMemo(

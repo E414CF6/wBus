@@ -2,7 +2,7 @@ import {useMemo} from "react";
 import type {DayFilter} from "../types";
 
 import {YONSEI_SHUTTLE_SCHEDULE} from "@entities/schedule";
-import {parseTimeToMinutes} from "@shared/lib/timeUtils";
+import {parseTimeToMinutes} from "@shared/utils/time";
 
 interface UseYonseiShuttleScheduleOptions {
     dayFilter: DayFilter;

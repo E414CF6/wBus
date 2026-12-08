@@ -1,5 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
 import {CacheManager} from "./CacheManager";
+import {getL1CacheMetrics, setCached} from "./client";
 
 describe("CacheManager", () => {
     it("stores and retrieves cached values", () => {
@@ -47,23 +48,19 @@ describe("CacheManager", () => {
         const cache = new CacheManager<string>(5);
         cache.set("a", "1");
         cache.set("b", "2");
-        expect(cache.size()).toBe(2);
+        expect(cache.size).toBe(2);
 
         cache.clear();
-        expect(cache.size()).toBe(0);
+        expect(cache.size).toBe(0);
         expect(cache.get("a")).toBeNull();
     });
 
-    it("clears except specified keys with clearExcept()", () => {
-        const cache = new CacheManager<string>(5);
-        cache.set("k1", "v1");
-        cache.set("k2", "v2");
-        cache.set("k3", "v3");
-
-        cache.clearExcept(["k2"]);
-        expect(cache.get("k1")).toBeNull();
-        expect(cache.get("k2")).toBe("v2");
-        expect(cache.get("k3")).toBeNull();
+    it("serializes numeric size metrics in getL1CacheMetrics()", () => {
+        setCached("test:metrics:size", {ok: true});
+        const serialized = JSON.parse(JSON.stringify(getL1CacheMetrics()));
+        expect(typeof serialized.memoryKeys).toBe("number");
+        expect(serialized.memoryKeys).toBeGreaterThanOrEqual(1);
+        expect(typeof serialized.revalidateTrackedKeys).toBe("number");
     });
 
     it("expires items when ttlMs has elapsed", () => {

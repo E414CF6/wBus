@@ -2,9 +2,8 @@
 
 import React, {useEffect, useMemo, useRef} from "react";
 import {BookOpen, Check, History, MapPin, MessageSquare, Pencil} from "lucide-react";
-import type {WikiPageSummary, WikiPinColor} from "@entities/wiki";
+import {resolveWikiPinTheme, WIKI_PIN_COLOR_LIST, type WikiPageSummary, type WikiPinColor} from "@entities/wiki";
 import {UI_TEXT} from "@shared/config/locale";
-import {resolveWikiPinTheme, WIKI_PIN_COLOR_LIST} from "../lib/wikiPinTheme";
 
 export interface WikiPinContextMenuProps {
     page: WikiPageSummary | null;

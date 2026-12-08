@@ -1,16 +1,22 @@
 import {buildCacheControl} from "@shared/cache/cachePolicy";
-import {type CachedData, type CacheMeta, type CacheOptions, getCachedOrFetch} from "@shared/cache";
+import {type CachedData, type CacheMeta, type CacheOptions, getCachedOrFetch} from "@shared/cache/server";
 import {NextResponse} from "next/server";
+
+export interface ApiRequestContext {
+    request: Request;
+    url: URL;
+    searchParams: URLSearchParams;
+}
 
 export interface ApiHandlerConfig<T> {
     paramKey: string;
-    cacheKey: (id: string, req?: Request) => string;
-    fetcher: (id: string, req?: Request) => Promise<T>;
-    ttl: number | ((id: string, req?: Request) => number);
+    cacheKey: (id: string, ctx: ApiRequestContext) => string;
+    fetcher: (id: string, ctx: ApiRequestContext) => Promise<T>;
+    ttl: number | ((id: string, ctx: ApiRequestContext) => number);
     errorMessage: string;
     cacheControl?: string;
     resolveCacheControl?: (result: CachedData<T>) => string | undefined;
-    resolveMeta?: (id: string, req: Request, result: CachedData<T>) => Partial<CacheMeta> | undefined;
+    resolveMeta?: (id: string, ctx: ApiRequestContext, result: CachedData<T>) => Partial<CacheMeta> | undefined;
     shouldCache?: (data: T) => boolean;
     cacheOptions?: Omit<CacheOptions<T>, "ttlSeconds" | "shouldCache">;
     loggerPrefix: string;
@@ -37,17 +43,18 @@ export function createApiHandler<T>(config: ApiHandlerConfig<T>) {
 
         try {
             const url = new URL(request.url);
-            const forceRefresh = url.searchParams.get("refresh") === "true";
-            const resolvedTtl = typeof config.ttl === "function" ? config.ttl(id, request) : config.ttl;
+            const ctx: ApiRequestContext = {request, url, searchParams: url.searchParams};
+            const forceRefresh = ctx.searchParams.get("refresh") === "true";
+            const resolvedTtl = typeof config.ttl === "function" ? config.ttl(id, ctx) : config.ttl;
             const cacheOptions: CacheOptions<T> = {
                 ttlSeconds: resolvedTtl,
                 ...config.cacheOptions,
                 ...(config.shouldCache ? {shouldCache: config.shouldCache} : {}),
                 forceRefresh,
             };
-            const result = await getCachedOrFetch<T>(config.cacheKey(id, request), () => config.fetcher(id, request), cacheOptions);
+            const result = await getCachedOrFetch<T>(config.cacheKey(id, ctx), () => config.fetcher(id, ctx), cacheOptions);
 
-            const extraMeta = config.resolveMeta?.(id, request, result);
+            const extraMeta = config.resolveMeta?.(id, ctx, result);
             const finalResult: CachedData<T> =
                 extraMeta && result.meta
                     ? {...result, meta: {...result.meta, ...extraMeta}}

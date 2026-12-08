@@ -1,5 +1,6 @@
-import {parseTimeToMinutes} from "@shared/lib/timeUtils";
+import {parseTimeToMinutes} from "@shared/utils/time";
 import type {BusRoute} from "../types";
+import {findHolidayVariant, findWeekdayVariant} from "./scheduleVariant";
 
 export interface MinuteItem {
     seq: number;
@@ -84,18 +85,8 @@ export function resolveWeekdayAndVacationRoutes(
     const matches = allRoutes.filter((r) => r.routeNo === route.routeNo);
     if (!matches.length) return {weekdayRoute: route, vacationRoute: route};
 
-    const wRoute =
-        matches.find((r) => r.dayType === "평일" || r.dayType === "매일") || matches[0];
-    const vRoute =
-        matches.find(
-            (r) =>
-                r.dayType === "방학,휴일" ||
-                r.dayType.includes("방학") ||
-                r.dayType.includes("휴일") ||
-                r.dayType.includes("토요일") ||
-                r.dayType.includes("공휴일") ||
-                r.dayType === "매일"
-        ) || matches[0];
+    const wRoute = findWeekdayVariant(matches) ?? matches[0];
+    const vRoute = findHolidayVariant(matches) ?? matches[0];
 
     return {weekdayRoute: wRoute, vacationRoute: vRoute};
 }

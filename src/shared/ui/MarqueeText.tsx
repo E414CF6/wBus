@@ -93,35 +93,3 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
         </div>
     );
 };
-
-export type PopupMarqueeProps = {
-    text: string;
-    maxWidthClass?: string;
-    durationSeconds?: number;
-    className?: string;
-    marqueeGapClassName?: string;
-};
-
-/**
- * Backward compatibility component for BusMarker popup labels
- */
-export const PopupMarquee: React.FC<PopupMarqueeProps> = ({
-                                                              text,
-                                                              maxWidthClass = "max-w-full",
-                                                              durationSeconds = 6,
-                                                              className = "",
-                                                              marqueeGapClassName = "pr-8",
-                                                          }) => {
-    return (
-        <MarqueeText
-            text={text}
-            containerClassName={maxWidthClass}
-            durationSeconds={durationSeconds}
-            fadeEdges={false}
-            className={`font-medium ${className}`}
-            marqueeGapClassName={marqueeGapClassName}
-        />
-    );
-};
-
-export default PopupMarquee;

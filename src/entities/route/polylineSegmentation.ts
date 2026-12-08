@@ -3,7 +3,11 @@
 import type {Coordinate} from "@entities/route/types";
 import {CacheManager} from "@shared/cache/CacheManager";
 import type {Feature, FeatureCollection} from "geojson";
-import type {PolylineData} from "./polylineService";
+
+export interface RoutePolylineSegments {
+    upPolyline: Coordinate[];
+    downPolyline: Coordinate[];
+}
 
 const segmentedGeoJsonCache = new CacheManager<FeatureCollection>({
     maxSize: 100,
@@ -70,7 +74,7 @@ export function isPointNearPolyline(point: Coordinate, polyline: Coordinate[], m
 
 export function buildSegmentedRouteGeoJson(
     validRouteIds: string[],
-    polylineMap: Map<string, PolylineData>,
+    polylineMap: ReadonlyMap<string, RoutePolylineSegments>,
     baseColor: string = SHARED_BLUE_COLOR
 ): FeatureCollection | null {
     if (validRouteIds.length === 0) return null;

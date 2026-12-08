@@ -1,9 +1,10 @@
 "use client";
 
-import React, {useCallback, useEffect, useRef, useSyncExternalStore} from "react";
+import React, {useCallback, useEffect, useRef} from "react";
 import {createPortal} from "react-dom";
 import {X} from "lucide-react";
 import {useBodyScrollLock} from "./useBodyScrollLock";
+import {useIsClient} from "./useIsClient";
 import {useModalHistory} from "./useModalHistory";
 import {UI_TEXT} from "@shared/config/locale";
 
@@ -74,9 +75,6 @@ export interface ModalProps {
     stackHeaderActionsOnMobile?: boolean;
 }
 
-const emptySubscribe = () => () => {
-};
-
 export function Modal({
                           isOpen,
                           onClose,
@@ -106,7 +104,7 @@ export function Modal({
                           stackHeaderActionsOnMobile = false,
                           children,
                       }: ModalProps) {
-    const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+    const isClient = useIsClient();
     const dialogRef = useRef<HTMLDivElement>(null);
 
     useBodyScrollLock(isOpen);
@@ -270,5 +268,3 @@ export function Modal({
 
     return createPortal(modalContent, document.body);
 }
-
-export default Modal;

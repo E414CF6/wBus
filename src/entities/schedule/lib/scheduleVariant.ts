@@ -1,6 +1,28 @@
 import type {BusRoute} from "../types";
 import type {DayMode} from "@shared/types/navigation";
-import {isWeekend} from "@shared/lib/timeUtils";
+import {isWeekend} from "@shared/utils/time";
+
+/**
+ * Matches a weekday ("평일") or daily ("매일") timetable variant.
+ */
+export function findWeekdayVariant(variants: BusRoute[]): BusRoute | undefined {
+    return variants.find((r) => r.dayType === "평일" || r.dayType === "매일");
+}
+
+/**
+ * Matches a holiday/vacation ("휴일", "방학", "토요일", "공휴일") or daily ("매일") timetable variant.
+ */
+export function findHolidayVariant(variants: BusRoute[]): BusRoute | undefined {
+    return variants.find(
+        (r) =>
+            r.dayType === "방학,휴일" ||
+            r.dayType.includes("방학") ||
+            r.dayType.includes("휴일") ||
+            r.dayType.includes("토요일") ||
+            r.dayType.includes("공휴일") ||
+            r.dayType === "매일"
+    );
+}
 
 /**
  * Resolves the active timetable route variant based on DayMode and weekend/holiday status.
@@ -26,19 +48,6 @@ export function resolveActiveScheduleVariant(
             : dayMode === "VACATION"
                 ? true
                 : (isTodayWeekendOrHoliday ?? isWeekend());
-    if (isHol) {
-        const hol = variants.find(
-            (r) =>
-                r.dayType.includes("휴일") ||
-                r.dayType.includes("방학") ||
-                r.dayType.includes("토요일") ||
-                r.dayType.includes("공휴일") ||
-                r.dayType === "매일"
-        );
-        if (hol) return hol;
-    } else {
-        const wk = variants.find((r) => r.dayType === "평일" || r.dayType === "매일");
-        if (wk) return wk;
-    }
-    return variants[0];
+    const matched = isHol ? findHolidayVariant(variants) : findWeekdayVariant(variants);
+    return matched ?? variants[0];
 }

@@ -5,18 +5,15 @@ import {GET} from "./route";
 const mockGetCachedCityRoutes = vi.fn();
 const mockFetchBusLocations = vi.fn();
 
-vi.mock("@entities/bus", () => ({
+vi.mock("@entities/bus/server", () => ({
     fetchBusLocations: (...args: unknown[]) => mockFetchBusLocations(...args),
     getAdaptiveTtlSeconds: () => 8,
     getCachedCityRoutes: (...args: unknown[]) => mockGetCachedCityRoutes(...args),
-}));
-
-vi.mock("@entities/bus/api/routeWindow", () => ({
     getClientPollHint: () => ({inService: true}),
     warmRouteWindowResources: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@shared/cache", () => ({
+vi.mock("@shared/cache/server", () => ({
     getCachedOrFetch: async (_key: string, fetcher: () => Promise<unknown>) => ({
         data: await fetcher(),
         timestamp: Date.now(),

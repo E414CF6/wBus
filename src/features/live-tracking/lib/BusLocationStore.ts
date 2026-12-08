@@ -1,10 +1,9 @@
 import type {BusItem} from "@entities/bus/types";
 import {
     getGlobalPollingIntervalMs,
-    setGlobalPollingIntervalMs,
     subscribeGlobalPollingInterval,
 } from "@shared/config/pollingConfig";
-import type {CachedData} from "@shared/cache";
+import type {CachedData} from "@shared/cache/types";
 import {mapWithConcurrencyLimit} from "@shared/utils/concurrency";
 import {type BusLocationState, EMPTY_BUS_LIST, EMPTY_STATE, type Listener,} from "../model/types";
 
@@ -536,13 +535,6 @@ subscribeGlobalPollingInterval(() => {
         store.restartPollingIfActive();
     }
 });
-
-/**
- * Updates the global live-tracking polling interval for all active and future BusLocationStore instances.
- */
-export function setGlobalBusPollingIntervalMs(intervalMs: number): void {
-    setGlobalPollingIntervalMs(intervalMs);
-}
 
 export function getBusLocationStore(routeIdsKey: string, cityCode: string = "32020"): BusLocationStore {
     const fullKey = `${cityCode}:${routeIdsKey}`;

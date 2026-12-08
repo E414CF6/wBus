@@ -94,15 +94,11 @@ export function useNoticeList(page = 1, searchText = "", searchGb = "title") {
         console.error("[useNoticeList] Error fetching notice list", error);
     }
 
-    const unwrappedData = data
-        ? "data" in data
-            ? (data as unknown as { data: NoticeListResponse }).data
-            : data
-        : null;
+    const noticeList = data ?? null;
 
     return {
-        data: unwrappedData,
-        loading: isLoading && !unwrappedData,
+        data: noticeList,
+        loading: isLoading && !noticeList,
         error,
         refresh: mutate,
     };
@@ -137,15 +133,11 @@ export function useNoticeDetail(id: string | null) {
         console.error(`[useNoticeDetail] Error fetching notice detail for ${id}`, error);
     }
 
-    const unwrappedNotice = data
-        ? "data" in data
-            ? (data as unknown as { data: NoticeDetail }).data
-            : data
-        : null;
+    const notice = data ?? null;
 
     return {
-        notice: unwrappedNotice,
-        loading: isLoading && !unwrappedNotice,
+        notice,
+        loading: isLoading && !notice,
         error,
     };
 }

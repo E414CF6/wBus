@@ -14,7 +14,6 @@ interface NextDepartureCardsProps {
     destName: string;
     hourlyLocation: "origin" | "dest";
     onSelectLocation: (loc: "origin" | "dest") => void;
-    embedded?: boolean;
 }
 
 export const NextDepartureCards: React.FC<NextDepartureCardsProps> = ({
@@ -24,9 +23,8 @@ export const NextDepartureCards: React.FC<NextDepartureCardsProps> = ({
                                                                           destName,
                                                                           hourlyLocation,
                                                                           onSelectLocation,
-                                                                          embedded = false,
                                                                       }) => (
-    <div className={`grid ${embedded ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-2.5`}>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div
             onClick={() => onSelectLocation("origin")}
             className={`p-3 rounded-2xl bg-blue-50/80 dark:bg-blue-950/30 border transition-all duration-200 cursor-pointer ${

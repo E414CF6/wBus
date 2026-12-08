@@ -1,7 +1,5 @@
 "use client";
 
-import "maplibre-gl/dist/maplibre-gl.css";
-
 import {getMapStyleUrl, getMaxCanvasSize} from "@features/map-view/getMapData";
 import {createMapViewFromMap, getInitialMapView, saveMapView} from "@features/map-view/MapViewStorage";
 import {
@@ -18,27 +16,23 @@ import {UI_TEXT} from "@shared/config/locale";
 import {readSettingsFromBrowser} from "@shared/config/settingsCookie";
 import {useAppMapContext} from "@shared/context/AppMapContext";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
+import {useMapUIActions} from "@shared/context/MapUIContext";
+import {ensureMapLibreWorkerConfigured} from "@shared/utils/maplibreWorker";
 import {useCityContext} from "@entities/city";
 
 import * as maplibregl from "maplibre-gl";
-import {setWorkerUrl} from "maplibre-gl";
 import {AlertCircle, AlertTriangle, Navigation} from "lucide-react";
 import {useTheme} from "next-themes";
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import MapGL, {AttributionControl, GeolocateControl, MapRef, Marker, NavigationControl} from "react-map-gl/maplibre";
 
-// Set MapLibre GL JS v6 Web Worker path to locally served static asset
-if (typeof window !== "undefined") {
-    setWorkerUrl("/workers/maplibre-gl-worker.mjs");
-}
+ensureMapLibreWorkerConfigured();
 
 // ----------------------------------------------------------------------
 // Types
 // ----------------------------------------------------------------------
 
 interface MapProps {
-    /** Callback fired once when the map base layer is fully loaded */
-    onReady?: () => void;
     /** When true, map clicks place a wiki pin instead of closing popups */
     isPinPlacementMode?: boolean;
     /** Callback fired when clicking the map in pin placement mode */
@@ -61,7 +55,6 @@ interface LocationToastState {
 // ----------------------------------------------------------------------
 
 export default function Map({
-                                onReady,
                                 isPinPlacementMode = false,
                                 onPinPlacementClick,
                                 onSelectMapPoi,
@@ -71,6 +64,7 @@ export default function Map({
     const mapRef = useRef<MapRef>(null);
     const {setMap} = useAppMapContext();
     const {settings} = useAppSettings();
+    const {deselectStop} = useMapUIActions();
     const readyOnceRef = useRef(false);
     const poiHoveredRef = useRef(false);
     const {resolvedTheme} = useTheme();
@@ -107,9 +101,7 @@ export default function Map({
                 show3dBuildings: settings.show3dBuildings,
             });
         }
-
-        onReady?.();
-    }, [onReady, setMap, settings.poiDisplayMode, settings.show3dBuildings]);
+    }, [setMap, settings.poiDisplayMode, settings.show3dBuildings]);
 
     const handleError = useCallback((e: unknown) => {
         const errDetail = (e as { error?: Error })?.error?.message || (e as { error?: Error })?.error || e;
@@ -121,7 +113,7 @@ export default function Map({
         }
     }, [handleLoad]);
 
-    const {handleViewportChange, isAutoDetectEnabled} = useCityContext();
+    const {handleViewportChange} = useCityContext();
     const viewportDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
     const handleMoveEnd = useCallback(() => {
@@ -130,7 +122,7 @@ export default function Map({
             saveMapView(createMapViewFromMap(mapRef.current));
         }
 
-        if (isAutoDetectEnabled) {
+        if (settings.autoDetectCity) {
             if (viewportDebounceTimerRef.current) {
                 clearTimeout(viewportDebounceTimerRef.current);
             }
@@ -141,7 +133,7 @@ export default function Map({
                 handleViewportChange(center.lat, center.lng, zoom);
             }, 350);
         }
-    }, [handleViewportChange, isAutoDetectEnabled, settings.rememberMapView]);
+    }, [handleViewportChange, settings.autoDetectCity, settings.rememberMapView]);
 
     const handleGeolocateError = useCallback(
         (e: { code?: number; message?: string }) => {
@@ -289,11 +281,7 @@ export default function Map({
                         return;
                     }
                     if (e.defaultPrevented) return;
-                    if (typeof window !== "undefined") {
-                        window.dispatchEvent(new CustomEvent("wbus:close-stop-popup"));
-                        window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
-                        window.dispatchEvent(new CustomEvent("wbus:deselect-stop"));
-                    }
+                    deselectStop();
 
                     const mapInstance = mapRef.current?.getMap();
                     if (!mapInstance || !onSelectMapPoi) return;

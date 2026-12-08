@@ -1,5 +1,5 @@
 import {ApiValidators, createApiHandler} from "@shared/api";
-import {fetchRouteStops, type RawBusStop} from "@entities/bus";
+import {fetchRouteStops, type RawBusStop} from "@entities/bus/server";
 
 import {buildCacheControl} from "@shared/cache/cachePolicy";
 
@@ -16,12 +16,12 @@ const CACHE_CONTROL = buildCacheControl({
 
 export const GET = createApiHandler<RawBusStop[]>({
     paramKey: "routeId",
-    cacheKey: (id, req) => {
-        const cityCode = ApiValidators.resolveCityCode(req ? new URL(req.url).searchParams.get("cityCode") : null);
+    cacheKey: (id, ctx) => {
+        const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return `bus-stops:${cityCode}:${id}`;
     },
-    fetcher: (id, req) => {
-        const cityCode = ApiValidators.resolveCityCode(req ? new URL(req.url).searchParams.get("cityCode") : null);
+    fetcher: (id, ctx) => {
+        const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return fetchRouteStops(id, cityCode);
     },
     ttl: 3600,

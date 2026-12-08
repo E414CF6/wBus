@@ -107,3 +107,20 @@ export async function idbDelete(key: string): Promise<void> {
         }
     });
 }
+
+export async function idbClear(): Promise<void> {
+    const db = await openDb();
+    if (!db) return;
+
+    await new Promise<void>((resolve) => {
+        try {
+            const tx = db.transaction(STORE_NAME, "readwrite");
+            const store = tx.objectStore(STORE_NAME);
+            const req = store.clear();
+            req.onsuccess = () => resolve();
+            req.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}

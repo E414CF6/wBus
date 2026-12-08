@@ -1,8 +1,14 @@
 import {type NextRequest, NextResponse} from "next/server";
 import {getCityBoundaryErrorMessage} from "@entities/city";
 import {ApiValidators} from "@shared/api";
-import {type CachedData, distributedCache, peekCached, setCached, trackBackgroundPromise} from "@shared/cache";
-import {artifactStore} from "@shared/cache/artifactStore";
+import {
+    artifactStore,
+    type CachedData,
+    distributedCache,
+    peekCached,
+    setCached,
+    trackBackgroundPromise,
+} from "@shared/cache/server";
 import {generateSingleRoutePolyline} from "@entities/route/routeSyncService";
 import type {GeoPolyline} from "@entities/route/types";
 

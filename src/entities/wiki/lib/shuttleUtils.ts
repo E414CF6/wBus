@@ -1,5 +1,5 @@
 import type {ShuttleBusScheduleData, ShuttleInboundItem, ShuttleOutboundItem} from "@entities/schedule";
-import {isSaturday, parseTimeToMinutes} from "@shared/lib/timeUtils";
+import {isSaturday, parseTimeToMinutes} from "@shared/utils/time";
 import type {DayMode} from "@shared/types/navigation";
 import {UI_TEXT} from "@shared/config/locale";
 import {matchesHangul} from "@shared/utils/hangul";

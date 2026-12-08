@@ -18,7 +18,6 @@ interface FullTimetableTableProps {
     onTableSearchChange: (q: string) => void;
     tableRef: React.RefObject<HTMLDivElement | null>;
     onScrollToNextRow: () => void;
-    embedded?: boolean;
 }
 
 export const FullTimetableTable: React.FC<FullTimetableTableProps> = ({
@@ -32,13 +31,10 @@ export const FullTimetableTable: React.FC<FullTimetableTableProps> = ({
                                                                           onTableSearchChange,
                                                                           tableRef,
                                                                           onScrollToNextRow,
-                                                                          embedded = false,
                                                                       }) => (
     <div className="space-y-3">
         <div
-            className={`flex ${
-                embedded ? "flex-col" : "flex-col sm:flex-row sm:items-center"
-            } justify-between gap-2`}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2"
         >
             <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
@@ -56,7 +52,7 @@ export const FullTimetableTable: React.FC<FullTimetableTableProps> = ({
                 )}
             </div>
 
-            <div className={`relative w-full ${embedded ? "" : "sm:w-56"}`}>
+            <div className="relative w-full sm:w-56">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"/>
                 <input
                     id="schedule-table-search"

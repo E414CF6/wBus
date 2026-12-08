@@ -13,6 +13,7 @@ import {useBusData} from "@features/live-tracking/useBusData";
 import {API_CONFIG, MAP_SETTINGS} from "@shared/config/env";
 import {useAppMapContext} from "@shared/context/AppMapContext";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
+import {useMapUIActions, useMapUIState} from "@shared/context/MapUIContext";
 import {useCityContext} from "@entities/city";
 
 import React, {useCallback, useEffect, useMemo, useState} from "react";
@@ -30,15 +31,15 @@ const SNAP_INDEX_RANGE = 80;
 interface BusMarkerProps {
     routeName: string;
     enabled?: boolean;
-    onPopupOpen?: (routeName: string) => void;
-    onPopupClose?: () => void;
     cityCode?: string;
 }
 
-export default function BusMarker({routeName, enabled = true, onPopupOpen, onPopupClose, cityCode}: BusMarkerProps) {
+export default function BusMarker({routeName, enabled = true, cityCode}: BusMarkerProps) {
     const {currentCity} = useCityContext();
     const {map} = useAppMapContext();
     const {settings} = useAppSettings();
+    const {selectedBusKey} = useMapUIState();
+    const {selectBusMarker} = useMapUIActions();
     const effectiveCityCode = cityCode || currentCity?.code || "32020";
 
     // Data Fetching
@@ -52,7 +53,6 @@ export default function BusMarker({routeName, enabled = true, onPopupOpen, onPop
         serverAgeMs,
     } = useBusData(routeName, enabled, effectiveCityCode);
 
-    const [selectedBusKey, setSelectedBusKey] = useState<string | null>(null);
     const [followedBusKey, setFollowedBusKey] = useState<string | null>(null);
     const [livePositions, setLivePositions] = useState<Record<string, Coordinate>>({});
 
@@ -74,9 +74,12 @@ export default function BusMarker({routeName, enabled = true, onPopupOpen, onPop
     const [prevRouteName, setPrevRouteName] = useState(routeName);
     if (routeName !== prevRouteName) {
         setPrevRouteName(routeName);
-        setSelectedBusKey(null);
         setFollowedBusKey(null);
     }
+
+    useEffect(() => {
+        selectBusMarker(null);
+    }, [routeName, selectBusMarker]);
 
     const effectiveAnimationDuration =
         settings.smoothBusAnimation && !settings.reduceMotion ? MAP_SETTINGS.ANIMATION.BUS_MOVE_MS : 0;
@@ -258,26 +261,11 @@ export default function BusMarker({routeName, enabled = true, onPopupOpen, onPop
         });
     }, [markers, bounds, selectedBusKey, followedBusKey]);
 
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const closePopup = () => setSelectedBusKey(null);
-        window.addEventListener("wbus:close-popups", closePopup);
-        window.addEventListener("wbus:close-stop-popup", closePopup);
-        return () => {
-            window.removeEventListener("wbus:close-popups", closePopup);
-            window.removeEventListener("wbus:close-stop-popup", closePopup);
-        };
-    }, []);
-
     const handleMarkerClick = useCallback(
         (key: string) => {
-            if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("wbus:close-stop-popup"));
-            }
-            setSelectedBusKey(key);
-            onPopupOpen?.(routeName);
+            selectBusMarker(key);
         },
-        [routeName, onPopupOpen]
+        [selectBusMarker]
     );
 
     if (!routeInfo || markers.length === 0) return null;
@@ -319,11 +307,9 @@ export default function BusMarker({routeName, enabled = true, onPopupOpen, onPop
                     closeButton={false}
                     closeOnClick={true}
                     onClose={() => {
-                        setSelectedBusKey(null);
-                        onPopupClose?.();
+                        selectBusMarker(null);
                     }}
                     maxWidth="none"
-                    className="custom-bus-popup"
                     style={{zIndex: 100}}
                 >
                     <BusPopupContent

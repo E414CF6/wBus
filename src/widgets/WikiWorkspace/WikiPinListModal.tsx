@@ -3,14 +3,13 @@
 import React, {useMemo, useState} from "react";
 import {Eye, EyeOff, Lock, MapPin, MapPinPlus, PenLine, Search, X} from "lucide-react";
 
-import {useWikiPins, type WikiPageSummary} from "@entities/wiki";
+import {resolveWikiPinTheme, useWikiPins, type WikiPageSummary} from "@entities/wiki";
 import {useAppMapContext} from "@shared/context/AppMapContext";
 import {useAppSettings} from "@shared/context/AppSettingsContext";
 import {markModalReplacing, Modal} from "@shared/ui";
 import {UI_TEXT} from "@shared/config/locale";
 import {matchesHangul} from "@shared/utils/hangul";
 import {triggerHaptic} from "@shared/utils/haptics";
-import {resolveWikiPinTheme} from "../lib/wikiPinTheme";
 
 export interface WikiPinListModalProps {
     isOpen: boolean;

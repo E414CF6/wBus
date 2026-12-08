@@ -1,8 +1,7 @@
 import {useMemo} from "react";
 import type {CityFeatures} from "./types";
 import {useCityContext} from "./context/CityContext";
-
-const WONJU_CITY_CODE = "32020";
+import {WONJU_CITY_CODE, WONJU_DEFAULT_ROUTES} from "./routeBoundary";
 
 /**
  * Returns functional policy features for a given city code.
@@ -13,8 +12,8 @@ export function getCityFeatures(cityCode?: string | null): CityFeatures {
     return {
         hasDetailedTimetable: isWonju,
         hasRouteVariations: isWonju,
-        defaultQuickRoutes: isWonju ? ["30", "34", "34-1"] : [],
-        defaultRoute: isWonju ? "30" : null,
+        defaultQuickRoutes: isWonju ? [...WONJU_DEFAULT_ROUTES] : [],
+        defaultRoute: isWonju ? WONJU_DEFAULT_ROUTES[0] : null,
     };
 }
 

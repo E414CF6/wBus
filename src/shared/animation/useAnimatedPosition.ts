@@ -12,7 +12,6 @@ import {
     PREDICTIVE_LATENCY_LEAD_MS,
     SCALAR_LOOP_RESTART_THRESHOLD_METERS,
     STATE_UPDATE_THROTTLE_MS,
-    STATIONARY_CONFIRM_MS,
     STATIONARY_COORD_THRESHOLD,
     STOP_ACCEL_ZONE,
     STOP_THRESHOLD,
@@ -20,7 +19,13 @@ import {
     VELOCITY_DECEL_SMOOTHING,
     VELOCITY_SMOOTHING,
 } from "./constants";
-import {type AnimationRuntimeState, computeInitialSnappedState, stepAnimationFrame,} from "./interpolationEngine";
+import {
+    type AnimationRuntimeState,
+    computeInitialSnappedState,
+    resolveAnimationTiming,
+    resolveImmediateSnapState,
+    stepAnimationFrame,
+} from "./interpolationEngine";
 import {computeCumulativeDistances, computeStopDistances, polylineScalarDist} from "./scalarGeometry";
 import {blendVelocityWithPrior} from "./speedModulation";
 import type {AnimatedPositionState, UseAnimatedPositionOptions} from "./types";
@@ -36,6 +41,7 @@ export function useAnimatedPosition(
     options: UseAnimatedPositionOptions = {}
 ): AnimatedPositionState {
     const {
+        duration,
         polyline = [],
         snapToPolyline: shouldSnap = true,
         snapIndexHint = null,
@@ -43,11 +49,23 @@ export function useAnimatedPosition(
         resetKey,
         markerRef,
         onDirectAngle,
+        pollingIntervalMs,
         dataDelayMs = DEFAULT_DATA_DELAY_MS,
         stopCoordIndices = [],
     } = options;
 
+    const timing = resolveAnimationTiming(duration, pollingIntervalMs);
+    const isSmoothEnabled = timing.enabled;
+
     const [state, setState] = useState<AnimatedPositionState>(() => {
+        if (!isSmoothEnabled) {
+            const snapped = resolveImmediateSnapState(targetPosition, targetAngle, polyline, {
+                shouldSnap,
+                snapIndexHint,
+                snapIndexRange,
+            });
+            return {position: snapped.position, angle: snapped.angle};
+        }
         if (shouldSnap && polyline.length >= 2) {
             const snapped = computeInitialSnappedState(targetPosition, targetAngle, polyline, {
                 snapIndexHint,
@@ -70,6 +88,7 @@ export function useAnimatedPosition(
     const polylineRef = useRef(polyline);
     const cumDistRef = useRef<number[]>([]);
     const stopDistancesRef = useRef<number[]>([]);
+    const timingRef = useRef(timing);
 
     const runtimeRef = useRef<AnimationRuntimeState>({
         currentPos: state.position,
@@ -114,6 +133,10 @@ export function useAnimatedPosition(
     );
 
     useEffect(() => {
+        timingRef.current = timing;
+    }, [timing]);
+
+    useEffect(() => {
         polylineRef.current = polyline;
         const cumDist = polyline.length >= 2 ? computeCumulativeDistances(polyline) : [];
         cumDistRef.current = cumDist;
@@ -146,7 +169,24 @@ export function useAnimatedPosition(
         let nextPos = targetPosition;
         let nextAngle = targetAngle;
 
-        if (shouldSnap && polyline.length >= 2) {
+        if (!isSmoothEnabled) {
+            const snapped = resolveImmediateSnapState(targetPosition, targetAngle, polyline, {
+                shouldSnap,
+                snapIndexHint,
+                snapIndexRange,
+                existingCumDist: cumDistRef.current,
+            });
+            cumDistRef.current = snapped.cumDist;
+            rt.markerDist = snapped.rawDist;
+            rt.targetDist = snapped.rawDist;
+            rt.prevRawDist = snapped.rawDist;
+            rt.lastRealMoveDist = snapped.rawDist;
+            rt.velocity = 0;
+            rt.currentVelocity = 0;
+            rt.hasData = true;
+            nextPos = snapped.position;
+            nextAngle = snapped.angle;
+        } else if (shouldSnap && polyline.length >= 2) {
             const snapped = computeInitialSnappedState(targetPosition, targetAngle, polyline, {
                 snapIndexHint,
                 snapIndexRange,
@@ -170,7 +210,9 @@ export function useAnimatedPosition(
         prevTargetRef.current = targetPosition;
         updateMarkerDirect(nextPos, nextAngle);
         setState({position: nextPos, angle: nextAngle});
-        startLoopRef.current();
+        if (isSmoothEnabled) {
+            startLoopRef.current();
+        }
     }, [
         resetKey,
         targetPosition,
@@ -180,6 +222,7 @@ export function useAnimatedPosition(
         snapIndexHint,
         snapIndexRange,
         dataDelayMs,
+        isSmoothEnabled,
         updateMarkerDirect,
     ]);
 
@@ -188,6 +231,30 @@ export function useAnimatedPosition(
         const hasPolyline = polyline.length >= 2;
         const polylineJustLoaded = hasPolyline && prevPolylineLenRef.current < 2;
         prevPolylineLenRef.current = polyline.length;
+
+        if (!isSmoothEnabled) {
+            isFirstDataRef.current = false;
+            const snapped = resolveImmediateSnapState(targetPosition, targetAngle, polyline, {
+                shouldSnap,
+                snapIndexHint,
+                snapIndexRange,
+                existingCumDist: cumDistRef.current,
+            });
+            cumDistRef.current = snapped.cumDist;
+            rt.markerDist = snapped.rawDist;
+            rt.targetDist = snapped.rawDist;
+            rt.prevRawDist = snapped.rawDist;
+            rt.lastRealMoveDist = snapped.rawDist;
+            rt.velocity = 0;
+            rt.currentVelocity = 0;
+            rt.hasData = true;
+            rt.currentPos = snapped.position;
+            rt.currentAngle = snapped.angle;
+            prevTargetRef.current = targetPosition;
+            updateMarkerDirect(snapped.position, snapped.angle);
+            setState({position: snapped.position, angle: snapped.angle});
+            return;
+        }
 
         if (isFirstDataRef.current || polylineJustLoaded) {
             isFirstDataRef.current = false;
@@ -238,7 +305,7 @@ export function useAnimatedPosition(
         if (isDuplicateCoords) {
             rt.lastDataTime = now;
             const stationaryDuration = rt.lastRealMoveTime > 0 ? now - rt.lastRealMoveTime : 0;
-            if (stationaryDuration > STATIONARY_CONFIRM_MS) {
+            if (stationaryDuration > timing.stationaryConfirmMs) {
                 rt.velocity = 0;
                 rt.currentVelocity = Math.max(0, rt.currentVelocity * 0.85);
                 const snapped = snapPointToPolyline(targetPosition, polyline, {
@@ -366,6 +433,8 @@ export function useAnimatedPosition(
         snapIndexHint,
         snapIndexRange,
         dataDelayMs,
+        isSmoothEnabled,
+        timing.stationaryConfirmMs,
         updateMarkerDirect,
     ]);
 
@@ -377,6 +446,13 @@ export function useAnimatedPosition(
             }
             isLoopRunningRef.current = false;
         };
+
+        if (!isSmoothEnabled) {
+            startLoopRef.current = () => {
+            };
+            stopLoop();
+            return;
+        }
 
         const tick = (now: number) => {
             if (typeof document !== "undefined" && document.visibilityState === "hidden") {
@@ -398,7 +474,8 @@ export function useAnimatedPosition(
                 pl,
                 cumDist,
                 stopDistancesRef.current,
-                now
+                now,
+                timingRef.current
             );
 
             if (step.shouldSleep) {
@@ -458,7 +535,7 @@ export function useAnimatedPosition(
             }
             stopLoop();
         };
-    }, [updateMarkerDirect]);
+    }, [isSmoothEnabled, updateMarkerDirect]);
 
     return state;
 }

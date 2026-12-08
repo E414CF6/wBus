@@ -9,12 +9,10 @@ import type {BusStop} from "@entities/station/types";
 import {findPairedOppositeStop} from "@entities/station/busStopMarkerUtils";
 import {MAP_SETTINGS} from "@shared/config/env";
 import {useAppMapContext} from "@shared/context/AppMapContext";
+import {useMapUIActions, useMapUIState} from "@shared/context/MapUIContext";
 import {useIsDesktop} from "@shared/ui/useIsDesktop";
 import {useCityContext} from "@entities/city";
-import {filterRouteIdsByCity, isRouteAllowedInCity} from "@entities/city/routeBoundary";
-import {useRoutePolylineData} from "@features/live-tracking";
-import {getRouteMeta} from "@entities/route/routeMetadata";
-import {buildSegmentedRouteGeoJson} from "@entities/route/polylineService";
+import type {buildSegmentedRouteGeoJson} from "@entities/route/polylineService";
 import {findNearestFeatureColor} from "./lib/markerGeometry";
 import {
     buildBusStopsGeoJson,
@@ -36,9 +34,9 @@ export interface BusStopMarkerProps {
     cityCode?: string;
     showNearbyStops?: boolean;
     showStopLabels?: boolean;
-    focusedStopId?: string | null;
-    onClearFocusedStop?: () => void;
     isInteractionDisabled?: boolean;
+    activeGeoJson: ReturnType<typeof buildSegmentedRouteGeoJson>;
+    routeMainColor: string;
 }
 
 export const BusStopMarker = ({
@@ -48,9 +46,9 @@ export const BusStopMarker = ({
                                   cityCode,
                                   showNearbyStops = true,
                                   showStopLabels = true,
-                                  focusedStopId = null,
-                                  onClearFocusedStop,
                                   isInteractionDisabled = false,
+                                  activeGeoJson,
+                                  routeMainColor,
                               }: BusStopMarkerProps) => {
     const {currentCity} = useCityContext();
     const effectiveCityCode = cityCode || currentCity?.code || "32020";
@@ -59,6 +57,8 @@ export const BusStopMarker = ({
     const {favoriteStops, isFavoriteStop, toggleFavoriteStop} = useFavoriteStops(effectiveCityCode);
 
     const {map} = useAppMapContext();
+    const {focusedStop} = useMapUIState();
+    const {focusStop, clearFocusedStop} = useMapUIActions();
     const isDesktop = useIsDesktop();
     const {resolvedTheme} = useTheme();
     const isDark = resolvedTheme === "dark";
@@ -77,37 +77,6 @@ export const BusStopMarker = ({
         shouldFetchNearby,
         35
     );
-
-    // Retrieve polyline data to synchronize stop marker & label colors with route segments
-    const {routeInfo, polylineMap, activeRouteId} = useRoutePolylineData(routeName, enabled, effectiveCityCode);
-    const rawRouteIds = useMemo(() => routeInfo?.vehicleRouteIds ?? [], [routeInfo?.vehicleRouteIds]);
-    const routeIds = useMemo(() => filterRouteIdsByCity(effectiveCityCode, rawRouteIds), [rawRouteIds, effectiveCityCode]);
-
-    const routeMainColor = useMemo(
-        () => getRouteMeta(routeName, effectiveCityCode).colorTheme.main,
-        [routeName, effectiveCityCode]
-    );
-
-    const validRouteIds = useMemo(() => {
-        const available = routeIds.filter((id) => {
-            if (!isRouteAllowedInCity(effectiveCityCode, id)) return false;
-            const data = polylineMap.get(id);
-            return data && (data.upPolyline.length > 0 || data.downPolyline.length > 0);
-        });
-        if (available.length > 0) return available;
-        if (activeRouteId && polylineMap.has(activeRouteId)) {
-            if (!isRouteAllowedInCity(effectiveCityCode, activeRouteId)) return [];
-            const data = polylineMap.get(activeRouteId);
-            if (data && (data.upPolyline.length > 0 || data.downPolyline.length > 0)) {
-                return [activeRouteId];
-            }
-        }
-        return routeIds.slice(0, 1);
-    }, [routeIds, polylineMap, activeRouteId, effectiveCityCode]);
-
-    const activeGeoJson = useMemo(() => {
-        return buildSegmentedRouteGeoJson(validRouteIds, polylineMap, routeMainColor);
-    }, [validRouteIds, polylineMap, routeMainColor]);
 
     // Map each stop ID to its corresponding polyline segment color
     const stopColorMap = useMemo(() => {
@@ -148,41 +117,26 @@ export const BusStopMarker = ({
         };
     }, [map]);
 
-    const [eventFocusedStop, setEventFocusedStop] = useState<BusStop | null>(null);
     const [hoveredStopKey, setHoveredStopKey] = useState<string | null>(null);
     const [prevFocusedCityCode, setPrevFocusedCityCode] = useState(effectiveCityCode);
     if (prevFocusedCityCode !== effectiveCityCode) {
         setPrevFocusedCityCode(effectiveCityCode);
-        setEventFocusedStop(null);
         setHoveredStopKey(null);
     }
-    const activeFocusedStopId = focusedStopId || eventFocusedStop?.nodeid || null;
 
+    const lastCityCodeRef = useRef(effectiveCityCode);
     useEffect(() => {
-        if (typeof window === "undefined") return;
-        const handleFocusStop = (e: Event) => {
-            const detail = (e as CustomEvent<BusStop>).detail;
-            if (detail && detail.nodeid) {
-                setEventFocusedStop({...detail});
-            }
-        };
-        const handleClearFocus = () => {
-            setEventFocusedStop(null);
-        };
-        window.addEventListener("wbus:focus-stop", handleFocusStop);
-        window.addEventListener("wbus:close-stop-popup", handleClearFocus);
-        window.addEventListener("wbus:close-popups", handleClearFocus);
-        return () => {
-            window.removeEventListener("wbus:focus-stop", handleFocusStop);
-            window.removeEventListener("wbus:close-stop-popup", handleClearFocus);
-            window.removeEventListener("wbus:close-popups", handleClearFocus);
-        };
-    }, []);
+        if (lastCityCodeRef.current !== effectiveCityCode) {
+            lastCityCodeRef.current = effectiveCityCode;
+            clearFocusedStop();
+        }
+    }, [effectiveCityCode, clearFocusedStop]);
+
+    const activeFocusedStopId = focusedStop?.nodeid || null;
 
     const handleClearFocused = useCallback(() => {
-        setEventFocusedStop(null);
-        onClearFocusedStop?.();
-    }, [onClearFocusedStop]);
+        clearFocusedStop();
+    }, [clearFocusedStop]);
 
     const favoriteNodeIds = useMemo(
         () => new Set(favoriteStops.map((s) => s.nodeid)),
@@ -226,17 +180,11 @@ export const BusStopMarker = ({
             e.preventDefault();
 
             if (isDesktop) {
-                window.dispatchEvent(new CustomEvent("wbus:focus-stop", {detail: stop}));
-                window.dispatchEvent(new CustomEvent("wbus:open-bus-list"));
+                focusStop(stop, {openBusList: true});
                 return;
             }
 
-            if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("wbus:close-stop-popup"));
-                window.dispatchEvent(new CustomEvent("wbus:close-bus-list"));
-                window.dispatchEvent(new CustomEvent("wbus:close-timetable"));
-            }
-            setEventFocusedStop(stop);
+            focusStop(stop, {closeBusList: true});
 
             if (stop.gpslong && stop.gpslati) {
                 map.easeTo({
@@ -273,13 +221,11 @@ export const BusStopMarker = ({
                 mapInstance.off("mouseleave", layerId, handleLayerMouseLeave);
             }
         };
-    }, [map, isDesktop, isInteractionDisabled]);
+    }, [map, isDesktop, isInteractionDisabled, focusStop]);
 
     const handleSelectOppositeStop = useCallback(
         (targetStop: BusStop) => {
-            if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("wbus:focus-stop", {detail: targetStop}));
-            }
+            focusStop(targetStop);
             if (map && targetStop.gpslong && targetStop.gpslati) {
                 map.easeTo({
                     center: [targetStop.gpslong, targetStop.gpslati],
@@ -288,7 +234,7 @@ export const BusStopMarker = ({
                 });
             }
         },
-        [map]
+        [focusStop, map]
     );
 
     // Resolve only the active DOM markers (focused stop + optional desktop hovered stop)
@@ -309,8 +255,8 @@ export const BusStopMarker = ({
 
         if (activeFocusedStopId) {
             const focused =
-                eventFocusedStop?.nodeid === activeFocusedStopId
-                    ? eventFocusedStop
+                focusedStop?.nodeid === activeFocusedStopId
+                    ? focusedStop
                     : routeStops.find((s) => s.nodeid === activeFocusedStopId) ||
                     favoriteStops.find((s) => s.nodeid === activeFocusedStopId) ||
                     nearbyStops.find((s) => s.nodeid === activeFocusedStopId) ||
@@ -333,7 +279,7 @@ export const BusStopMarker = ({
         return result;
     }, [
         activeFocusedStopId,
-        eventFocusedStop,
+        focusedStop,
         routeStops,
         favoriteStops,
         nearbyStops,
@@ -487,10 +433,7 @@ export const BusStopMarker = ({
                         currentRouteName={routeName}
                         isRouteStop={isRouteStop}
                         isFavorite={isFav}
-                        isCompactNode={false}
                         onToggleFavorite={toggleFavoriteStop}
-                        showLabel={true}
-                        labelPlacement="right"
                         pairedOppositeStop={pairedOppositeStop}
                         onSelectOppositeStop={handleSelectOppositeStop}
                         color={color}

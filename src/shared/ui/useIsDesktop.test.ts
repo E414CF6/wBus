@@ -1,21 +1,19 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {
-    getCoarsePointerSnapshot,
     getDesktopSnapshot,
-    getServerCoarsePointerSnapshot,
     getServerDesktopSnapshot,
+    isCoarsePointerDevice,
     subscribeDesktop,
 } from "./useIsDesktop";
 
 describe("useIsDesktop helpers in SSR / Node environment", () => {
     it("getServerDesktopSnapshot returns false for SSR consistency", () => {
         expect(getServerDesktopSnapshot()).toBe(false);
-        expect(getServerCoarsePointerSnapshot()).toBe(false);
     });
 
-    it("getDesktopSnapshot returns false when window is undefined", () => {
+    it("getDesktopSnapshot and isCoarsePointerDevice return false when window is undefined", () => {
         expect(getDesktopSnapshot()).toBe(false);
-        expect(getCoarsePointerSnapshot()).toBe(false);
+        expect(isCoarsePointerDevice()).toBe(false);
     });
 
     it("subscribeDesktop returns a no-op function when window is undefined", () => {
@@ -53,7 +51,7 @@ describe("useIsDesktop helpers in browser environment", () => {
             removeEventListener: vi.fn(),
         });
         expect(getDesktopSnapshot()).toBe(true);
-        expect(getCoarsePointerSnapshot()).toBe(true);
+        expect(isCoarsePointerDevice()).toBe(true);
     });
 
     it("getDesktopSnapshot returns false when innerWidth < 1024", () => {

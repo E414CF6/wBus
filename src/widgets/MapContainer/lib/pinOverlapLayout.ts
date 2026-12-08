@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useSyncExternalStore} from "react";
+import {useCallback, useEffect, useSyncExternalStore} from "react";
 
 export interface RegisteredMapPin {
     id: string;
@@ -12,10 +12,11 @@ export interface RegisteredMapPin {
 
 const registry = new Map<string, RegisteredMapPin[]>();
 const listeners = new Set<() => void>();
-let snapshotVersion = 0;
+const snapshotCache = new Map<string, RegisteredMapPin[]>();
+const EMPTY_PINS: RegisteredMapPin[] = [];
 
 function notify() {
-    snapshotVersion++;
+    snapshotCache.clear();
     for (const listener of listeners) {
         listener();
     }
@@ -50,12 +51,11 @@ function subscribe(listener: () => void): () => void {
     return () => listeners.delete(listener);
 }
 
-function getSnapshot(): number {
-    return snapshotVersion;
-}
+function getObstaclesSnapshot(excludeSource?: string): RegisteredMapPin[] {
+    const cacheKey = excludeSource ?? "";
+    const cached = snapshotCache.get(cacheKey);
+    if (cached) return cached;
 
-export function useMapPinObstacles(excludeSource?: string): RegisteredMapPin[] {
-    useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
     const all: RegisteredMapPin[] = [];
     for (const [source, list] of registry.entries()) {
         if (excludeSource && source === excludeSource) continue;
@@ -63,7 +63,25 @@ export function useMapPinObstacles(excludeSource?: string): RegisteredMapPin[] {
             all.push(item);
         }
     }
-    return all;
+    const result = all.length === 0 ? EMPTY_PINS : all;
+    snapshotCache.set(cacheKey, result);
+    return result;
+}
+
+function getServerObstaclesSnapshot(): RegisteredMapPin[] {
+    return EMPTY_PINS;
+}
+
+export function useMapPinObstacles(excludeSource?: string): RegisteredMapPin[] {
+    const getSnapshotForSource = useCallback(
+        () => getObstaclesSnapshot(excludeSource),
+        [excludeSource]
+    );
+    return useSyncExternalStore(
+        subscribe,
+        getSnapshotForSource,
+        getServerObstaclesSnapshot
+    );
 }
 
 /**

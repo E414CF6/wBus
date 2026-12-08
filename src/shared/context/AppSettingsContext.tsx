@@ -8,8 +8,56 @@ import {
     readSettingsFromBrowser,
     writeSettingsToBrowser,
 } from "@shared/config/settingsCookie";
+import {idbClear} from "@shared/cache/idbStorage";
 import {setGlobalPollingIntervalMs} from "@shared/config/pollingConfig";
 import {setHapticEnabled} from "@shared/utils/haptics";
+
+export function clearApiCacheStorage(): void {
+    if (typeof window !== "undefined") {
+        try {
+            const keysToRemove: string[] = [];
+            for (let i = 0; i < window.localStorage.length; i++) {
+                const key = window.localStorage.key(i);
+                if (
+                    key &&
+                    (key.startsWith("wbus_cached_") || key.startsWith("wbus_cache_"))
+                ) {
+                    keysToRemove.push(key);
+                }
+            }
+            for (const key of keysToRemove) {
+                window.localStorage.removeItem(key);
+            }
+        } catch {
+            // Ignore localStorage failure
+        }
+    }
+    void idbClear();
+}
+
+export function clearAllAppDataStorage(): void {
+    clearSettingsCookie();
+    if (typeof window !== "undefined") {
+        try {
+            const keysToRemove: string[] = [];
+            for (let i = 0; i < window.localStorage.length; i++) {
+                const key = window.localStorage.key(i);
+                if (
+                    key &&
+                    (key.startsWith("wbus_") || key === "wonju_bus_bookmarks")
+                ) {
+                    keysToRemove.push(key);
+                }
+            }
+            for (const key of keysToRemove) {
+                window.localStorage.removeItem(key);
+            }
+        } catch {
+            // Ignore localStorage failure
+        }
+    }
+    void idbClear();
+}
 
 interface AppSettingsContextValue {
     settings: AppSettings;
@@ -109,48 +157,11 @@ export function AppSettingsProvider({children}: { children: React.ReactNode }) {
     }, []);
 
     const clearApiCache = useCallback(() => {
-        if (typeof window !== "undefined") {
-            try {
-                const keysToRemove: string[] = [];
-                for (let i = 0; i < window.localStorage.length; i++) {
-                    const key = window.localStorage.key(i);
-                    if (
-                        key &&
-                        (key.startsWith("wbus_cached_") || key.startsWith("wbus_cache_"))
-                    ) {
-                        keysToRemove.push(key);
-                    }
-                }
-                for (const key of keysToRemove) {
-                    window.localStorage.removeItem(key);
-                }
-            } catch {
-                // Ignore localStorage failure
-            }
-        }
+        clearApiCacheStorage();
     }, []);
 
     const clearAllAppData = useCallback(() => {
-        clearSettingsCookie();
-        if (typeof window !== "undefined") {
-            try {
-                const keysToRemove: string[] = [];
-                for (let i = 0; i < window.localStorage.length; i++) {
-                    const key = window.localStorage.key(i);
-                    if (
-                        key &&
-                        (key.startsWith("wbus_") || key === "wonju_bus_bookmarks")
-                    ) {
-                        keysToRemove.push(key);
-                    }
-                }
-                for (const key of keysToRemove) {
-                    window.localStorage.removeItem(key);
-                }
-            } catch {
-                // Ignore localStorage failure
-            }
-        }
+        clearAllAppDataStorage();
         const next = {...DEFAULT_APP_SETTINGS};
         setHapticEnabled(next.hapticEnabled);
         setSettings(next);

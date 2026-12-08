@@ -46,8 +46,6 @@ export interface CacheMetadata {
     nextRefreshAvailableAt: string | null;
 }
 
-export type DepartureDirection = "DEST" | "ORIGIN";
-
 export type ScheduleApiResponse = ApiResponse<BusCacheData, CacheMetadata>;
 
 export interface ShuttleStopLocation {

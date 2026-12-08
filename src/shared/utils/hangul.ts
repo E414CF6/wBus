@@ -19,20 +19,6 @@ export function isChoseongChar(char: string): boolean {
 }
 
 /**
- * Checks whether a query consists only of Choseong characters and whitespace/numbers.
- */
-export function isPureChoseongQuery(query: string): boolean {
-    const trimmed = query.trim();
-    if (!trimmed) return false;
-    for (const ch of trimmed) {
-        if (!isChoseongChar(ch) && ch !== " " && !/[0-9]/.test(ch)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
  * Extracts the initial consonant of a character if it is a Hangul syllable.
  * If it's already an initial consonant, returns it.
  * Otherwise returns the character itself (lowercased for ASCII).

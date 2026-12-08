@@ -13,7 +13,6 @@ export interface CityInfo {
     lng: number;
     zoom?: number;
     isMajor?: boolean;
-    features?: CityFeatures;
 }
 
 export type Province =

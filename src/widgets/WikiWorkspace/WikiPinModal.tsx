@@ -6,6 +6,7 @@ import {BookOpen, Camera, History, Lock, MapPin, MessageSquare, Move, PenLine, P
 import {getKakaoRoadviewUrl} from "@entities/station";
 import {
     mutateAllWikiQueries,
+    resolveWikiPinTheme,
     useWikiDiscussions,
     useWikiNickname,
     useWikiPage,
@@ -24,7 +25,6 @@ import {useAppMapContext} from "@shared/context/AppMapContext";
 import {Modal} from "@shared/ui";
 import {LOCALE, UI_TEXT} from "@shared/config/locale";
 import {triggerHaptic} from "@shared/utils/haptics";
-import {resolveWikiPinTheme} from "../lib/wikiPinTheme";
 
 export type WikiModalMode = "read" | "edit" | "history" | "discussion";
 

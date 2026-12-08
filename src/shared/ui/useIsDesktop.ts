@@ -51,10 +51,6 @@ export function useIsDesktop(): boolean {
     return useSyncExternalStore(subscribeDesktop, getDesktopSnapshot, getServerDesktopSnapshot);
 }
 
-export const subscribeCoarsePointer = (onStoreChange: () => void) => {
-    return subscribeMediaQuery(COARSE_POINTER_MEDIA_QUERY, onStoreChange);
-};
-
 export const isCoarsePointerDevice = () => {
     if (typeof window === "undefined") return false;
     if (typeof window.matchMedia === "function") {
@@ -65,20 +61,3 @@ export const isCoarsePointerDevice = () => {
     }
     return false;
 };
-
-export const getCoarsePointerSnapshot = () => {
-    return isCoarsePointerDevice();
-};
-
-export const getServerCoarsePointerSnapshot = () => false;
-
-/**
- * Detects touch-primary devices (coarse pointer / no hover) independently of viewport width.
- */
-export function useIsCoarsePointer(): boolean {
-    return useSyncExternalStore(
-        subscribeCoarsePointer,
-        getCoarsePointerSnapshot,
-        getServerCoarsePointerSnapshot
-    );
-}

@@ -1,4 +1,4 @@
-import {filterRoutesByCity, isRouteAllowedInCity} from "@entities/city/routeBoundary";
+import {filterRoutesByCity, isRouteAllowedInCity, resolveTagoCityCode} from "@entities/city/routeBoundary";
 import {
     filterValidItems,
     TagoBusArrivalSchema,
@@ -7,7 +7,7 @@ import {
     TagoCityRouteSchema,
     TagoNearbyStopSchema,
 } from "@shared/api/schemas";
-import {type CachedData, getCachedOrFetch, peekCached} from "@shared/cache";
+import {type CachedData, getCachedOrFetch, peekCached} from "@shared/cache/server";
 import {API_PRIORITY} from "@shared/utils/concurrency";
 import {
     isRouteInServiceWindow,
@@ -114,7 +114,7 @@ export async function fetchBusLocations(
         return [];
     }
 
-    const tagoCityCode = cityCode === "32320" ? "32020" : cityCode;
+    const tagoCityCode = resolveTagoCityCode(cityCode);
     const data = await fetchPublicApi<PublicApiResponseEnvelope<RawBusLocation>>(
         "/BusLcInfoInqireService/getRouteAcctoBusLcList",
         {routeId, cityCode: tagoCityCode},
@@ -147,7 +147,7 @@ export async function fetchBusArrivals(nodeId: string, cityCode = CITY_CODE): Pr
         return fetchSeoulBusArrivals(nodeId);
     }
 
-    const tagoCityCode = cityCode === "32320" ? "32020" : cityCode;
+    const tagoCityCode = resolveTagoCityCode(cityCode);
     const data = await fetchPublicApi<PublicApiResponseEnvelope<RawBusArrival>>(
         "/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList",
         {nodeId, cityCode: tagoCityCode},
@@ -176,7 +176,7 @@ export async function fetchRouteStops(routeId: string, cityCode = CITY_CODE): Pr
         return [];
     }
 
-    const tagoCityCode = cityCode === "32320" ? "32020" : cityCode;
+    const tagoCityCode = resolveTagoCityCode(cityCode);
     const items = await fetchAllPublicApiPages<RawBusStop>(
         "/BusRouteInfoInqireService/getRouteAcctoThrghSttnList",
         {routeId, cityCode: tagoCityCode, numOfRows: "1024"},
@@ -235,7 +235,7 @@ export async function fetchCityRoutes(cityCode: string, routeNo?: string): Promi
         return fetchSeoulCityRoutes(routeNo);
     }
 
-    const tagoCityCode = cityCode === "32320" ? "32020" : cityCode;
+    const tagoCityCode = resolveTagoCityCode(cityCode);
     const params: Record<string, string> = {
         cityCode: tagoCityCode,
         numOfRows: "2048",

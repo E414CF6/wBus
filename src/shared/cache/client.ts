@@ -163,21 +163,6 @@ export async function invalidateCacheByPrefixAsync(prefixes: string | string[]):
 }
 
 /**
- * Invalidate a single key in both L1 memory and L2 distributed Redis cache.
- */
-export async function invalidateCacheKey(key: string): Promise<void> {
-    recordInvalidation(key, false);
-    memoryCache.delete(key);
-    const pending = pendingRequests.get(key);
-    if (pending) {
-        pending.cancelled = true;
-        pendingRequests.delete(key);
-    }
-    revalidateState.delete(key);
-    await distributedCache.del(key);
-}
-
-/**
  * High-performance Cache-Aside pattern with Memory LRU + SWR.
  */
 export async function getCachedOrFetch<T>(
@@ -225,17 +210,7 @@ export async function getCachedOrFetch<T>(
         // 1b. Check L2 Distributed Cache (Upstash Redis) if enabled
         let l2Fallback: CachedData<T> | undefined;
         if (useDistributedCache) {
-            let l2Timer: ReturnType<typeof setTimeout> | undefined;
-            const l2Entry = l2TimeoutMs > 0
-                ? await Promise.race([
-                    distributedCache.get<CachedData<T>>(key, l2TimeoutMs),
-                    new Promise<null>((resolve) => {
-                        l2Timer = setTimeout(() => resolve(null), l2TimeoutMs);
-                    }),
-                ]).finally(() => {
-                    if (l2Timer) clearTimeout(l2Timer);
-                })
-                : await distributedCache.get<CachedData<T>>(key, l2TimeoutMs);
+            const l2Entry = await distributedCache.get<CachedData<T>>(key, l2TimeoutMs);
             if (l2Entry && l2Entry.data !== undefined && typeof l2Entry.timestamp === "number") {
                 const ageMs = Date.now() - l2Entry.timestamp;
                 l2Fallback = {

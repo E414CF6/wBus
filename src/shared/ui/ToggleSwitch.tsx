@@ -9,7 +9,7 @@ export interface ToggleSwitchProps {
 }
 
 /**
- * Accessible toggle switch control used across settings modals.
+ * Accessible toggle switch control used across settings and onboarding modals.
  */
 export function ToggleSwitch({checked, onChange, ariaLabel}: ToggleSwitchProps) {
     return (

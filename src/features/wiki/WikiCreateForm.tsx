@@ -2,6 +2,7 @@
 
 import React, {useCallback, useMemo, useState} from "react";
 import {
+    createWikiPage,
     DEFAULT_WIKI_PIN_COLOR,
     isValidWikiSlug,
     normalizeWikiSlug,
@@ -10,24 +11,18 @@ import {
     type WikiPinColor,
 } from "@entities/wiki";
 import {UI_TEXT} from "@shared/config/locale";
-import {getWikiCreateDraftKey, type WikiLocalDraft} from "./lib/wikiLocalDraft";
+import {getWikiCreateDraftKey, type WikiFormDraft, type WikiLocalDraft} from "./lib/wikiLocalDraft";
 import {useWikiDraftPersistence, type WikiFormDraftActions} from "./lib/useWikiDraftPersistence";
+import {
+    hasValidWikiCoords,
+    parseWikiTagsText,
+    WikiDocumentFormFields,
+} from "./WikiDocumentFormFields";
 import {WikiDraftBanner} from "./WikiDraftBanner";
 import {WikiEditMetaBar} from "./WikiEditMetaBar";
 import {WikiMarkdownEditor} from "./WikiMarkdownEditor";
-import {WikiPinColorSelector} from "./WikiPinColorSelector";
-import {WikiPinLocationFields} from "./WikiPinLocationFields";
 
-export interface WikiFormDraft {
-    title: string;
-    subtitle: string;
-    pinColor: WikiPinColor;
-    tagsText: string;
-    markdownBody: string;
-    lat?: number;
-    lng?: number;
-    summary?: string;
-}
+export type {WikiFormDraft};
 
 export interface WikiCreateFormProps {
     initialSlug?: string;
@@ -147,48 +142,28 @@ export const WikiCreateForm: React.FC<WikiCreateFormProps> = ({
         setIsSaving(true);
         setErrorMessage(null);
 
-        const cleanedTags = tagsText
-            .split(",")
-            .map((t) => t.trim().replace(/^#+/, ""))
-            .filter(Boolean)
-            .slice(0, 12);
-
-        const hasCoords =
-            typeof lat === "number" &&
-            Number.isFinite(lat) &&
-            typeof lng === "number" &&
-            Number.isFinite(lng);
+        const cleanedTags = parseWikiTagsText(tagsText);
+        const hasCoords = hasValidWikiCoords(lat, lng);
 
         try {
-            const res = await fetch("/api/wiki", {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({
-                    slug: derivedSlug,
-                    title: derivedSlug,
-                    subtitle: subtitle.trim(),
-                    pinColor,
-                    ...(hasCoords ? {lat, lng} : {}),
-                    tags: cleanedTags,
-                    markdownBody,
-                    nickname: nickname.trim(),
-                    summary: summary.trim() || UI_TEXT.WIKI.CREATE_FORM.DEFAULT_SUMMARY,
-                    website: honeypot,
-                }),
+            const created = await createWikiPage({
+                slug: derivedSlug,
+                title: derivedSlug,
+                subtitle: subtitle.trim(),
+                pinColor,
+                ...(hasCoords ? {lat, lng} : {}),
+                tags: cleanedTags,
+                markdownBody,
+                nickname: nickname.trim(),
+                summary: summary.trim() || UI_TEXT.WIKI.CREATE_FORM.DEFAULT_SUMMARY,
+                website: honeypot,
             });
-
-            const body = await res.json().catch(() => null);
-            if (!res.ok) {
-                setErrorMessage(body?.error || UI_TEXT.WIKI.CREATE_FORM.CREATE_FAILED_STATUS(res.status));
-                return;
-            }
 
             clearDraft();
             if (nickname.trim()) {
                 saveNickname(nickname.trim());
             }
 
-            const created = (body?.document ?? body) as WikiPageDocument;
             await onCreated(created);
         } catch (err) {
             setErrorMessage(err instanceof Error ? err.message : UI_TEXT.WIKI.CREATE_FORM.CREATE_FAILED_GENERIC);
@@ -207,98 +182,31 @@ export const WikiCreateForm: React.FC<WikiCreateFormProps> = ({
                 />
             )}
 
-            <div
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 p-4 sm:p-5 shadow-sm space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                            <label
-                                htmlFor="wiki-create-title"
-                                className="block text-[11px] font-bold text-slate-500 dark:text-slate-400"
-                            >
-                                {UI_TEXT.WIKI.CREATE_FORM.TITLE_LABEL}
-                            </label>
-                            <span
-                                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-full">
-                                #{derivedSlug || UI_TEXT.WIKI.CREATE_FORM.TITLE_FALLBACK_SLUG}
-                            </span>
-                        </div>
-                        <input
-                            id="wiki-create-title"
-                            name="title"
-                            type="text"
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                            placeholder={UI_TEXT.WIKI.CREATE_FORM.TITLE_PLACEHOLDER}
-                            maxLength={80}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-black text-slate-900 dark:text-slate-100"
-                        />
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="wiki-create-subtitle"
-                            className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1"
-                        >
-                            {UI_TEXT.WIKI.CREATE_FORM.SUBTITLE_LABEL}
-                        </label>
-                        <input
-                            id="wiki-create-subtitle"
-                            name="subtitle"
-                            type="text"
-                            value={subtitle}
-                            onChange={(e) => setSubtitle(e.target.value)}
-                            placeholder={UI_TEXT.WIKI.CREATE_FORM.SUBTITLE_PLACEHOLDER}
-                            maxLength={160}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100"
-                        />
-                    </div>
-                </div>
-
-                <div>
-                    <label
-                        htmlFor="wiki-create-tags"
-                        className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1"
-                    >
-                        {UI_TEXT.WIKI.CREATE_FORM.TAGS_LABEL}
-                    </label>
-                    <input
-                        id="wiki-create-tags"
-                        name="tags"
-                        type="text"
-                        value={tagsText}
-                        onChange={(e) => setTagsText(e.target.value)}
-                        placeholder={UI_TEXT.WIKI.CREATE_FORM.TAGS_PLACEHOLDER}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-900 dark:text-slate-100"
-                    />
-                </div>
-
-                <WikiPinColorSelector id="wiki-create-pin-color" value={pinColor} onChange={setPinColor}/>
-
-                <WikiPinLocationFields
-                    lat={lat}
-                    lng={lng}
-                    onClear={() => {
-                        setLat(undefined);
-                        setLng(undefined);
-                    }}
-                    onPickOnMap={
-                        onPickOnMap
-                            ? () =>
-                                onPickOnMap({
-                                    title,
-                                    subtitle,
-                                    pinColor,
-                                    tagsText,
-                                    markdownBody,
-                                    lat,
-                                    lng,
-                                    summary,
-                                })
-                            : undefined
-                    }
-                />
-            </div>
+            <WikiDocumentFormFields
+                idPrefix="wiki-create"
+                title={title}
+                onTitleChange={setTitle}
+                titleLabel={UI_TEXT.WIKI.CREATE_FORM.TITLE_LABEL}
+                titlePlaceholder={UI_TEXT.WIKI.CREATE_FORM.TITLE_PLACEHOLDER}
+                titleSlugHint={derivedSlug || UI_TEXT.WIKI.CREATE_FORM.TITLE_FALLBACK_SLUG}
+                subtitle={subtitle}
+                onSubtitleChange={setSubtitle}
+                subtitleLabel={UI_TEXT.WIKI.CREATE_FORM.SUBTITLE_LABEL}
+                subtitlePlaceholder={UI_TEXT.WIKI.CREATE_FORM.SUBTITLE_PLACEHOLDER}
+                tagsText={tagsText}
+                onTagsTextChange={setTagsText}
+                tagsLabel={UI_TEXT.WIKI.CREATE_FORM.TAGS_LABEL}
+                tagsPlaceholder={UI_TEXT.WIKI.CREATE_FORM.TAGS_PLACEHOLDER}
+                pinColor={pinColor}
+                onPinColorChange={setPinColor}
+                lat={lat}
+                lng={lng}
+                onClearLocation={() => {
+                    setLat(undefined);
+                    setLng(undefined);
+                }}
+                onPickOnMap={onPickOnMap ? () => onPickOnMap(currentDraft) : undefined}
+            />
 
             <WikiMarkdownEditor
                 value={markdownBody}

@@ -33,8 +33,6 @@ interface CityContextType {
     detectCurrentLocation: () => Promise<CityInfo | null>;
     isDetecting: boolean;
     availableCities: CityInfo[];
-    isAutoDetectEnabled: boolean;
-    setIsAutoDetectEnabled: (enabled: boolean) => void;
     handleViewportChange: (lat: number, lng: number, zoom: number) => CityInfo | null;
 }
 
@@ -70,38 +68,23 @@ export function CityContextProvider({children}: CityContextProviderProps) {
         currentCityRef.current = currentCity;
     }, [currentCity]);
 
-    const {settings, updateSettings} = useAppSettings();
-    const [isAutoDetectEnabled, setIsAutoDetectEnabledState] = useState<boolean>(settings.autoDetectCity);
-    const [prevSettingAutoDetect, setPrevSettingAutoDetect] = useState<boolean>(settings.autoDetectCity);
+    const {settings} = useAppSettings();
+    const autoDetectCity = settings.autoDetectCity;
+    const [prevAutoDetectCity, setPrevAutoDetectCity] = useState<boolean>(autoDetectCity);
 
-    if (settings.autoDetectCity !== prevSettingAutoDetect) {
-        setPrevSettingAutoDetect(settings.autoDetectCity);
-        setIsAutoDetectEnabledState(settings.autoDetectCity);
-        if (!settings.autoDetectCity) {
+    if (autoDetectCity !== prevAutoDetectCity) {
+        setPrevAutoDetectCity(autoDetectCity);
+        if (!autoDetectCity) {
             setDetectedCity(null);
         }
     }
 
-    const setIsAutoDetectEnabled = useCallback((enabled: boolean) => {
-        setIsAutoDetectEnabledState(enabled);
-        if (!enabled) {
-            setDetectedCity(null);
-        }
-        updateSettings({autoDetectCity: enabled});
-    }, [updateSettings]);
-
-    // Restore saved city and preferences on initial mount without triggering SSR hydration mismatch
+    // Restore saved city on initial mount without triggering SSR hydration mismatch
     useEffect(() => {
         const frameId = requestAnimationFrame(() => {
             try {
-                const savedAuto = localStorage.getItem(STORAGE_KEYS.CITY_AUTO_DETECT);
-                if (savedAuto !== null) {
-                    setIsAutoDetectEnabledState(savedAuto !== "false");
-                }
-
                 const resolvedCity = resolveInitialCity({
                     search: window.location.search,
-                    pathname: window.location.pathname,
                     savedCode: localStorage.getItem(STORAGE_KEYS.CITY_CODE),
                 });
                 if (resolvedCity.code !== currentCityRef.current.code) {
@@ -204,7 +187,7 @@ export function CityContextProvider({children}: CityContextProviderProps) {
 
     const handleViewportChange = useCallback(
         (lat: number, lng: number, zoom: number): CityInfo | null => {
-            if (!isAutoDetectEnabled || isFlyingRef.current) return null;
+            if (!autoDetectCity || isFlyingRef.current) return null;
             // When zoomed out too far (e.g. country view), avoid rapid detection
             if (zoom < 7.2) {
                 setDetectedCity(null);
@@ -226,7 +209,7 @@ export function CityContextProvider({children}: CityContextProviderProps) {
                 return null;
             }
         },
-        [isAutoDetectEnabled]
+        [autoDetectCity]
     );
 
     // Sync with browser back/forward buttons when city changes in URL
@@ -280,8 +263,6 @@ export function CityContextProvider({children}: CityContextProviderProps) {
             detectCurrentLocation,
             isDetecting,
             availableCities: NATIONWIDE_CITIES,
-            isAutoDetectEnabled,
-            setIsAutoDetectEnabled,
             handleViewportChange,
         }),
         [
@@ -293,8 +274,6 @@ export function CityContextProvider({children}: CityContextProviderProps) {
             setCity,
             detectCurrentLocation,
             isDetecting,
-            isAutoDetectEnabled,
-            setIsAutoDetectEnabled,
             handleViewportChange,
         ]
     );
