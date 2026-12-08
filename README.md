@@ -6,7 +6,7 @@
 [![TypeScript 6](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4.3-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
 [![MapLibre GL](https://img.shields.io/badge/MapLibre_GL-6.14-blue?logo=maplibre)](https://maplibre.org/)
-[![Vitest](https://img.shields.io/badge/Vitest-5.1_(406_Passed)-729B1B?logo=vitest)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-5.1_(484_Passed)-729B1B?logo=vitest)](https://vitest.dev/)
 
 > *A high-performance, real-time public transit tracking platform supporting 140 municipalities across South Korea.*
 
@@ -45,8 +45,9 @@ Core engineering pillars:
 2. **Smooth Physics-Based Telemetry**: Snaps 10-second telemetry updates onto road-matched OSRM polylines and
    interpolates vehicle motion using stop dwell-time modeling and server latency (`ageMs`) compensation.
 3. **Serverless Multi-Tier Resiliency**: Combines L1 in-memory LRU caching, L2 **Upstash Redis** distributed caching,
-   **Vercel Blob** durable artifact storage, in-flight request coalescing, and Zod runtime validation.
-4. **Adaptive Client Efficiency**: Stores bulky stop metadata asynchronously in **IndexedDB**, chunks multi-route
+   **Vercel Blob** durable artifact storage, **Neon Serverless Postgres** (via Drizzle ORM) for the collaborative
+   map-pin Wiki, in-flight request coalescing, and Zod runtime validation.
+4. **Adaptive Client Efficiency**: Stores bulky stop/route metadata asynchronously in **IndexedDB**, chunks multi-route
    telemetry polling, and pauses background loops via the Page Visibility API.
 
 ## ✨ Key Features
@@ -106,17 +107,20 @@ Core engineering pillars:
     - 3-state circuit breakers (`CLOSED` ➔ `OPEN` ➔ `HALF_OPEN`), exponential backoff with jitter, bounded concurrency
       (`mapWithConcurrencyLimit`), and round-robin `DATA_GO_KR_SERVICE_KEYS` rotation with per-key rate-limit cooldowns.
 - **Client Offline & Storage Optimization**:
-    - IndexedDB storage (`src/shared/cache/idbStorage.ts`) for large stop datasets instead of synchronous
-      `localStorage`.
-    - Service Worker (`public/sw.js`) static asset pre-caching and PWA Add-to-Home-Screen support.
+    - IndexedDB storage (`src/shared/cache/browser.ts` / `idbStorage.ts`) for large stop and route datasets instead of
+      synchronous `localStorage`, cleared automatically alongside `localStorage` from Settings.
+    - Same-origin Service Worker (`public/sw.js`, `wbus-v8`) static asset pre-caching and PWA Add-to-Home-Screen
+      support.
 
 ## 🏗️ System Architecture
 
-`wBus` follows **Feature-Sliced Design (FSD)** principles to maintain strict, unidirectional module dependencies: `app`
-➔ `widgets` ➔ `features` ➔ `entities` ➔ `shared`.
+`wBus` follows **Feature-Sliced Design (FSD)** principles with strict, unidirectional module dependencies (`app` ➔
+`widgets` ➔ `features` ➔ `entities` ➔ `shared`) and explicit Client/Server entrypoints (`*/server.ts` guarded by
+`server-only`).
 
 ```text
 src/
+├── proxy.ts                      # Next.js 16 Proxy (redirects legacy `/?page=wiki` while keeping `/` static)
 ├── app/                          # Next.js App Router (Pages & Serverless API Routes)
 │   ├── api/
 │   │   ├── bus/                  # Batched & single-route live bus telemetry + health check
@@ -124,41 +128,49 @@ src/
 │   │   ├── bus-stops/            # Ordered stop sequences by route ID
 │   │   ├── cities/               # Directory of 140 supported cities and city codes
 │   │   ├── cron/refresh/         # Scheduled dataset & route catalog synchronization
+│   │   ├── notice/               # Transit notice list, detail & proxied image assets
 │   │   ├── polyline/             # On-demand OSRM road-snapped route polyline generator
 │   │   ├── route-stops/          # Directional (UP/DOWN) stop lists by route number
 │   │   ├── routes/               # Per-city route catalog & manual synchronization
 │   │   ├── schedule/             # Route schedule metadata & refresh endpoint
-│   │   └── stops/nearby/         # Coordinate-based spatial search for nearby bus stops
-│   ├── schedule/                 # Dedicated timetable explorer route
+│   │   ├── stops/nearby/         # Coordinate-based spatial search for nearby bus stops
+│   │   └── wiki/                 # Collaborative map-pin Wiki pages, revisions, pins & discussions
+│   ├── wiki/[slug]/              # Shareable standalone Wiki article view
 │   ├── privacy/ & terms/         # Legal & privacy policy pages
-│   ├── globals.css               # Tailwind CSS 4 theme tokens & global styles
+│   ├── globals.css               # Tailwind CSS 4 theme tokens, MapLibre styles & global utilities
 │   ├── layout.tsx                # Root layout (metadata, theme & global providers)
-│   └── page.tsx                  # Primary interactive map application entry
+│   └── page.tsx                  # Statically prerendered interactive map application entry
 ├── entities/                     # Core domain models, API adapters & business services
-│   ├── bus/                      # TAGO/TOPIS clients, operating window helpers, circuit breakers
+│   ├── bus/                      # Client-safe types/icons (`index.ts`) & TAGO/TOPIS server API (`server.ts`)
 │   ├── city/                     # 140 city codes, municipal bounds, boundary filters, CityContext
-│   ├── notice/                   # Transit notice DOM scraper & domain model
-│   ├── route/                    # Route synchronization service, OSRM client, polyline chunker
+│   ├── notice/                   # Transit notice DOM scraper, API client & domain model
+│   ├── route/                    # Route sync service (`server.ts`), OSRM client, polyline chunker & colors
 │   ├── schedule/                 # Timetable dataset loader, variant resolver, DOM scraper
-│   └── station/                  # Stop filtering, IndexedDB stop cache, turnaround detection
+│   ├── station/                  # Opposite-stop pairing, IndexedDB stop cache, arrival & nearby hooks
+│   └── wiki/                     # Neon/Drizzle Wiki & discussion stores, mutation client, pin color themes
 ├── features/                     # User-facing interactive workflows
 │   ├── city-select/              # Nationwide city selector modal & GPS auto-detection
 │   ├── live-tracking/            # BusLocationStore (15-route chunking, latency tracking), snapService
-│   └── map-view/                 # Map viewport orchestration, schedule modal, header controls
+│   ├── map-view/                 # Map viewport storage, route selector, schedule modal & header controls
+│   ├── onboarding/               # First-run onboarding modal
+│   ├── settings/                 # App settings modal (general, map, data/cache management)
+│   └── wiki/                     # Wiki markdown editor/renderer, conflict diff, history & discussions
 ├── shared/                       # Shared infrastructure, validation, caching & UI primitives
-│   ├── animation/                # useAnimatedPosition (dead reckoning & bearing interpolation)
-│   ├── api/                      # createApiHandler, upstreamClient, Zod schemas, validators
-│   ├── cache/                    # CacheManager, L2 Redis adapter, Blob artifactStore, idbStorage
-│   ├── config/                   # Storage keys, page routes, cookie & locale config
-│   ├── context/                  # Global MapLibre context
-│   ├── lib/                      # Time & countdown utilities
-│   ├── types/                    # Shared TypeScript definitions
-│   ├── ui/                       # Reusable UI primitives (Modal, Pill, MarqueeText, ThemeToggle)
-│   └── utils/                    # Haversine/geo math, Hangul search, XSS sanitizer, concurrency
+│   ├── animation/                # useAnimatedPosition (dead reckoning, duration/polling timing, snap mode)
+│   ├── api/                      # adminAuth, createApiHandler, upstreamClient, Zod schemas, validators
+│   ├── cache/                    # Strict split: `server.ts` (L1 LRU, Redis, Blob) & `browser.ts` (IndexedDB)
+│   ├── config/                   # Storage keys, polling config, settings cookie & locale strings
+│   ├── context/                  # AppMapContext, AppSettingsContext & typed MapUIContext
+│   ├── db/                       # Neon Serverless Postgres client & Drizzle ORM schema
+│   ├── types/                    # Canonical transit DTOs (`transit.ts`), API & navigation types
+│   ├── ui/                       # Modal, BottomSheet, ToggleSwitch, LegalPageHeader, MarqueeText, Footer, hooks
+│   └── utils/                    # Geo math (`LatLngTuple`/`LngLatTuple`), Hangul, time, MapLibre worker, sync storage
 └── widgets/                      # Self-contained composite UI blocks
-    ├── AppShell/                 # Application shell & navigation orchestrator
+    ├── AppShell/                 # Thin application composition shell & URL navigation hook
     ├── BottomNav/                # Floating navigation bar, stop search & active bus drawer
-    └── MapContainer/             # MapLibre GL canvas, bus markers, stop pins, route polylines
+    ├── MapContainer/             # MapLibre GL canvas, bus/stop/timetable/wiki markers & BusStopDetailPanel
+    ├── WikiWorkspace/            # Wiki pin workspace orchestrator, overlay, modals & context menu
+    └── YonseiTimetableWidget/    # Embedded Yonsei Mirae campus bus & shuttle timetable view
 ```
 
 ## 🔄 Data Pipeline
@@ -211,11 +223,12 @@ flowchart TD
 | **Validation** | Zod | `4.6.7` | Runtime validation for upstream TAGO/OSRM payloads & JSON artifacts |
 | **Styling** | Tailwind CSS | `4.3.3` | Zero-runtime CSS-first styling with adaptive light/dark themes |
 | **Map Engine** | MapLibre GL / react-map-gl | `6.14.0` / `8.1.3` | WebGL vector tile rendering, pitch/bearing controls |
-| **Server Storage** | `@upstash/redis` / `@vercel/blob` | `1.41.0` / `2.9.0` | L2 distributed serverless cache & durable artifact persistence |
+| **Database & ORM** | `@neondatabase/serverless` / `drizzle-orm` | `1.2.1` / `0.45.4` | Neon Serverless Postgres & type-safe schema for collaborative map-pin Wiki |
+| **Server Storage** | `@upstash/redis` / `@vercel/blob` | `1.41.0` / `2.4.0` | L2 distributed serverless cache & durable artifact persistence |
 | **Parsing** | `node-html-parser` | `9.0.7` | Resilient DOM parsing for transit timetable and advisory feeds |
 | **Client Fetching** | SWR | `2.5.1` | Client revalidation paired with IndexedDB & external stores |
 | **Routing Engine** | OSRM (Driving Profile) | — | Stop-sequence road matching and fallback spline synthesis |
-| **Testing** | Vitest | `5.0.5` (`5.1.0`) | 53 test suites / 406 unit & integration tests |
+| **Testing** | Vitest | `5.1.1` | 77 test files / 484 unit & integration tests |
 | **Observability** | Vercel Analytics / Speed Insights | `2.0.1` / `2.0.0` | Real-user Core Web Vitals & telemetry |
 
 ## 📡 API Reference
@@ -225,7 +238,7 @@ All API handlers apply standardized error handling, Zod/parameter validation, an
 
 | Method | Endpoint | Description | Cache Policy (`Cache-Control`) |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/bus?routeIds=...&cityCode=...` | Batched live bus telemetry across multiple route IDs | `max-age=2, s-maxage=10`, SWR `5s`, `stale-if-error=60` |
+| `GET` | `/api/bus?routeName=...&routeIds=...&cityCode=...` | Batched live bus telemetry by route name or route IDs | `max-age=2, s-maxage=10`, SWR `5s`, `stale-if-error=60` |
 | `GET` | `/api/bus/[routeId]?cityCode=...` | Live bus telemetry and direction for a single route | `max-age=2, s-maxage=10`, SWR `5s`, `stale-if-error=60` |
 | `GET` | `/api/bus/health` | Circuit breakers, key pool, L1 cache, and Redis/Blob backend health | `no-store` |
 | `GET` | `/api/bus-arrival/[busStopId]?cityCode=...` | Live approaching bus ETAs for a specific stop | `max-age=1, s-maxage=3`, SWR `5s`, `stale-if-error=60` |
@@ -236,9 +249,14 @@ All API handlers apply standardized error handling, Zod/parameter validation, an
 | `GET` | `/api/stops/nearby?lat=...&lng=...&limit=...` | Nearby bus stops sorted by Haversine distance | `max-age=30, s-maxage=60`, SWR `120s` |
 | `GET` | `/api/cities` | Nationwide directory of all 140 supported cities and city codes | `s-maxage=86400`, SWR `86400s` |
 | `GET` | `/api/schedule` | Route timetable snapshot & refresh metadata | `max-age=60`, SWR `300s` |
+| `GET` | `/api/notice`, `/api/notice/[id]`, `/api/notice/asset` | Transit advisory list, notice detail & proxied image assets | L1/L2 cached (short-lived) |
+| `GET/POST` | `/api/wiki` | List/search collaborative map-pin Wiki pages & create new pages | `no-store` |
+| `GET/PUT/PATCH/DELETE` | `/api/wiki/[slug]` | Read/edit Wiki page; admin protection lock (`PATCH`) & delete (`DELETE`) | `no-store` (Admin Bearer for `PATCH`/`DELETE`) |
+| `PATCH/POST/GET` | `/api/wiki/[slug]/{pin,revert,revisions}` | Update pin coordinates/color, revert revisions & list/diff revision history | `no-store` |
+| `GET/POST/PATCH` | `/api/wiki/[slug]/discussions[...]` | List/create discussion threads, update thread status & post comments | `no-store` |
 | `GET/POST` | `/api/routes/refresh` | Manual route catalog & geometry resynchronization | `no-store` (Bearer Auth) |
-| `GET/POST` | `/api/schedule/refresh` | On-demand schedule snapshot refresh & tag invalidation | `no-store` (Bearer Auth) |
-| `GET/POST` | `/api/cron/refresh?target=...` | Scheduled Vercel refresh endpoint (`auto`, `routes`, `all`) | `no-store` (Bearer Auth) |
+| `GET/POST` | `/api/schedule/refresh` | On-demand schedule snapshot refresh & tag invalidation | `no-store` (Bearer Auth / cooldown) |
+| `GET/POST` | `/api/cron/refresh?target=...` | Scheduled Vercel refresh endpoint (`schedule`, `routes`, `auto`, `all`) | `no-store` (Bearer Auth) |
 
 ## ⚡️ Getting Started
 
@@ -283,6 +301,10 @@ DATA_GO_KR_SERVICE_KEY="YOUR_PUBLIC_DATA_PORTAL_KEY"
 # Optional: Durable Artifact Store (Vercel Blob; falls back to /tmp & public/)
 # BLOB_READ_WRITE_TOKEN=""
 # BLOB_ACCESS="private"
+
+# Optional: Neon Serverless Postgres (Primary store for collaborative map-pin Wiki)
+# DATABASE_URL=""
+# DATABASE_URL_UNPOOLED=""
 ```
 
 > [!NOTE]
@@ -321,16 +343,21 @@ npm run typecheck
 
 # Run full Vitest test suite
 npm run test
+
+# Sync public/workers/maplibre-gl-worker.mjs (and .map) after upgrading maplibre-gl
+npm run sync:map-worker
 ```
 
 ## ⏱️ Automated Sync
 
 `wBus` uses **Vercel Schedules** configured in [`vercel.json`](./vercel.json) to synchronize datasets automatically:
 
-- **`daily-refresh` (`0 19 * * *` UTC / `04:00 KST`)**:
-    - Triggers `GET /api/cron/refresh`, updates timetable snapshots, invalidates Next.js cache tags (`revalidatePath`),
-      and runs weekly route catalog synchronization (`?target=auto` on Sundays UTC, or on demand via `?target=all` /
-      `?target=routes`).
+- **`daily-refresh` (`0 4 * * *` `Asia/Seoul`)**:
+    - Triggers `GET /api/cron/refresh?target=schedule` to refresh timetable snapshots and invalidate Next.js schedule
+      cache tags (`invalidateScheduleTag`).
+- **`weekly-route-sync` (`15 4 * * 0,3` `Asia/Seoul`)**:
+    - Triggers `GET /api/cron/refresh?target=routes&mode=full&resume=true` to synchronize route catalogs and road-snapped
+      geometries incrementally across deployments (or on demand via `?target=all`).
 - **Authentication**:
     - Protected in production via `Authorization: Bearer <CRON_SECRET>` (or `ADMIN_KEY`).
 
@@ -342,14 +369,17 @@ curl -X GET "https://your-domain.vercel.app/api/cron/refresh?target=all" \
 
 ## 🧪 Testing & Quality
 
-`wBus` passes **53 test files (406 tests)** under Vitest covering:
+`wBus` passes **77 test files (484 tests)** under Vitest covering:
 
-- **Geospatial & Dead Reckoning**: Road-network snapping, dwell-time modulation, latency compensation, and city boundary
-  filtering (`routeBoundary`, `geo`, `polylineChunker`, `snapService`).
-- **Resilience & Caching**: `CacheManager` LRU/TTL bounds, `createApiHandler` anti-poisoning headers, `distributedCache`
-  L2 fallback behavior, multi-key cooldown rotation (`seoulApi`), and `BusLocationStore` batching/cleanup.
-- **Validation & Parsing**: Zod upstream schemas (`schemas.test.ts`), HTML DOM scrapers (`itsScraper.test.ts`,
-  `noticeScraper.test.ts`), schedule variant logic, and polyline generation.
+- **Geospatial & Dead Reckoning**: Road-network snapping, dwell-time modulation, animation timing/snap controls
+  (`interpolationEngine`), latency compensation, and city boundary filtering (`routeBoundary`, `geo`,
+  `polylineChunker`, `snapService`).
+- **Resilience & Caching**: `CacheManager` LRU/TTL bounds & health metrics, `createApiHandler` URL parsing &
+  anti-poisoning headers, `adminAuth`, `distributedCache` L2 fallback, multi-key cooldown rotation (`seoulApi`),
+  `AppSettingsContext` localStorage + IndexedDB cleanup, `useSyncedLocalStorage`, and `BusLocationStore` batching.
+- **Validation, Parsing & Wiki**: Zod upstream schemas (`schemas.test.ts`), HTML DOM scrapers (`itsScraper.test.ts`,
+  `noticeScraper.test.ts`), Wiki API routes & mutation client (`wikiRoutes.test.ts`, `entities/wiki/api.test.ts`),
+  schedule variant logic, and `mapWorkerSync.test.ts` worker bundle parity.
 
 ```bash
 npm run test && npm run typecheck && npm run lint
