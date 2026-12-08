@@ -1,8 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {
-    findPairedOppositeStop,
-    normalizeStopName,
-} from "./busStopMarkerUtils";
+import {findPairedOppositeStop, normalizeStopName,} from "./busStopMarkerUtils";
 import type {BusStop} from "@entities/station/types";
 
 describe("busStopMarkerUtils", () => {

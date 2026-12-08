@@ -21,19 +21,19 @@ export interface BusStopBottomSheetProps {
 }
 
 export const BusStopBottomSheet: React.FC<BusStopBottomSheetProps> = ({
-    isOpen,
-    stop,
-    cityCode,
-    currentRouteName,
-    isRouteStop,
-    isFavorite,
-    color,
-    pairedOppositeStop,
-    onToggleFavorite,
-    onSelectOppositeStop,
-    onSelectRoute,
-    onClose,
-}) => {
+                                                                          isOpen,
+                                                                          stop,
+                                                                          cityCode,
+                                                                          currentRouteName,
+                                                                          isRouteStop,
+                                                                          isFavorite,
+                                                                          color,
+                                                                          pairedOppositeStop,
+                                                                          onToggleFavorite,
+                                                                          onSelectOppositeStop,
+                                                                          onSelectRoute,
+                                                                          onClose,
+                                                                      }) => {
     const handleSelectOpposite = (targetStop: BusStop) => {
         triggerHaptic("selection");
         onClose();

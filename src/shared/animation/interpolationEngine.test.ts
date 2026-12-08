@@ -1,11 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {Coordinate} from "@shared/utils/geo";
-import {
-    CATCHUP_TAU_MS,
-    CITY_BUS_BASE_VELOCITY,
-    DEAD_RECKONING_CRUISE_MS,
-    STATIONARY_CONFIRM_MS,
-} from "./constants";
+import {CATCHUP_TAU_MS, CITY_BUS_BASE_VELOCITY, DEAD_RECKONING_CRUISE_MS, STATIONARY_CONFIRM_MS,} from "./constants";
 import {
     type AnimationRuntimeState,
     computeInitialSnappedState,

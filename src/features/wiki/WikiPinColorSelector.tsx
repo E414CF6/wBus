@@ -2,11 +2,7 @@
 
 import React from "react";
 import {Check} from "lucide-react";
-import {
-    resolveWikiPinTheme,
-    WIKI_PIN_COLOR_OPTIONS,
-    type WikiPinColor,
-} from "@entities/wiki/pinColors";
+import {resolveWikiPinTheme, WIKI_PIN_COLOR_OPTIONS, type WikiPinColor,} from "@entities/wiki/pinColors";
 import {UI_TEXT} from "@shared/config/locale";
 
 export interface WikiPinColorSelectorProps {

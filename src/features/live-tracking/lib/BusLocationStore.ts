@@ -1,8 +1,5 @@
 import type {BusItem} from "@entities/bus/types";
-import {
-    getGlobalPollingIntervalMs,
-    subscribeGlobalPollingInterval,
-} from "@shared/config/pollingConfig";
+import {getGlobalPollingIntervalMs, subscribeGlobalPollingInterval,} from "@shared/config/pollingConfig";
 import type {CachedData} from "@shared/cache/types";
 import {mapWithConcurrencyLimit} from "@shared/utils/concurrency";
 import {type BusLocationState, EMPTY_BUS_LIST, EMPTY_STATE, type Listener,} from "../model/types";

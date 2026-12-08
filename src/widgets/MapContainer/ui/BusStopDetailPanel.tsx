@@ -1,7 +1,18 @@
 "use client";
 
 import React from "react";
-import {ArrowLeftRight, BusFront, ChevronDown, ChevronUp, ExternalLink, Info, MapPin, MapPinned, Star, X} from "lucide-react";
+import {
+    ArrowLeftRight,
+    BusFront,
+    ChevronDown,
+    ChevronUp,
+    ExternalLink,
+    Info,
+    MapPin,
+    MapPinned,
+    Star,
+    X
+} from "lucide-react";
 import type {BusStop} from "@entities/station/types";
 import {BusStopPopup, getKakaoRoadviewUrl} from "@entities/station";
 import {UI_TEXT} from "@shared/config/locale";
@@ -28,11 +39,11 @@ export const BusStopOppositeStopBanner: React.FC<{
     onSelect: (stop: BusStop) => void;
     className?: string;
 }> = ({
-    pairedOppositeStop,
-    accentTextClass = "text-blue-500 dark:text-blue-400",
-    onSelect,
-    className = "",
-}) => (
+          pairedOppositeStop,
+          accentTextClass = "text-blue-500 dark:text-blue-400",
+          onSelect,
+          className = "",
+      }) => (
     <button
         type="button"
         onClick={() => onSelect(pairedOppositeStop)}
@@ -53,27 +64,28 @@ export const BusStopOppositeStopBanner: React.FC<{
                 </span>
             )}
         </div>
-        <span className={`text-[10px] font-black ${accentTextClass} shrink-0 group-hover/opp:translate-x-0.5 transition-transform`}>
+        <span
+            className={`text-[10px] font-black ${accentTextClass} shrink-0 group-hover/opp:translate-x-0.5 transition-transform`}>
             {UI_TEXT.STOP_POPUP.SWITCH_ACTION}
         </span>
     </button>
 );
 
 export const BusStopDetailHeader: React.FC<BusStopDetailHeaderProps> = ({
-    stop,
-    isRouteStop,
-    isFavorite,
-    accentColor,
-    accentTextClass = "text-blue-500 dark:text-blue-400",
-    cityName,
-    variant,
-    isCollapsed = false,
-    onToggleCollapse,
-    onToggleFavorite,
-    onClose,
-    pairedOppositeStop,
-    onSelectOppositeStop,
-}) => {
+                                                                            stop,
+                                                                            isRouteStop,
+                                                                            isFavorite,
+                                                                            accentColor,
+                                                                            accentTextClass = "text-blue-500 dark:text-blue-400",
+                                                                            cityName,
+                                                                            variant,
+                                                                            isCollapsed = false,
+                                                                            onToggleCollapse,
+                                                                            onToggleFavorite,
+                                                                            onClose,
+                                                                            pairedOppositeStop,
+                                                                            onSelectOppositeStop,
+                                                                        }) => {
     const isDesktop = variant === "desktop";
     const iconBg = isRouteStop ? accentColor : isFavorite ? "#f59e0b" : "#475569";
 
@@ -191,7 +203,8 @@ export const BusStopDetailHeader: React.FC<BusStopDetailHeaderProps> = ({
     }
 
     return (
-        <div className="relative overflow-hidden bg-transparent px-5 pt-1.5 pb-3.5 text-black dark:text-white border-b border-black/5 dark:border-white/5 shrink-0">
+        <div
+            className="relative overflow-hidden bg-transparent px-5 pt-1.5 pb-3.5 text-black dark:text-white border-b border-black/5 dark:border-white/5 shrink-0">
             <div className="absolute -right-4 -top-4 opacity-5 pointer-events-none">
                 <BusFront size={100} strokeWidth={1}/>
             </div>
@@ -203,7 +216,8 @@ export const BusStopDetailHeader: React.FC<BusStopDetailHeaderProps> = ({
                             className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
                             style={{backgroundColor: iconBg}}
                         >
-                            {isRouteStop ? <MapPinned size={18} strokeWidth={2.5}/> : <MapPin size={18} strokeWidth={2.5}/>}
+                            {isRouteStop ? <MapPinned size={18} strokeWidth={2.5}/> :
+                                <MapPin size={18} strokeWidth={2.5}/>}
                         </div>
                         <div className="flex flex-col min-w-0 overflow-hidden">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -253,12 +267,12 @@ export interface BusStopDetailBodyProps {
 }
 
 export const BusStopDetailBody: React.FC<BusStopDetailBodyProps> = ({
-    stopId,
-    cityCode,
-    currentRouteName,
-    onRouteChange,
-    variant,
-}) => {
+                                                                        stopId,
+                                                                        cityCode,
+                                                                        currentRouteName,
+                                                                        onRouteChange,
+                                                                        variant,
+                                                                    }) => {
     const isDesktop = variant === "desktop";
 
     return (
@@ -279,12 +293,14 @@ export const BusStopDetailBody: React.FC<BusStopDetailBodyProps> = ({
             </div>
 
             {isDesktop ? (
-                <div className="px-4 py-2 bg-slate-50 dark:bg-white/[0.02] border-t border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium shrink-0">
+                <div
+                    className="px-4 py-2 bg-slate-50 dark:bg-white/[0.02] border-t border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium shrink-0">
                     <Info className="w-3.5 h-3.5 text-slate-400 shrink-0"/>
                     <span>{UI_TEXT.MAP_VIEW.BUS_DRAWER.ARRIVAL_REFRESH_NOTE}</span>
                 </div>
             ) : (
-                <div className="flex items-center justify-center border-t border-black/5 dark:border-white/5 bg-gray-50/50 dark:bg-white/5 py-2.5 px-4 shrink-0">
+                <div
+                    className="flex items-center justify-center border-t border-black/5 dark:border-white/5 bg-gray-50/50 dark:bg-white/5 py-2.5 px-4 shrink-0">
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-400">
                         <Info size={14}/>
                         <span>{UI_TEXT.BUS_ITEM.CLICK_ROUTE_FOR_INFO}</span>
@@ -318,22 +334,22 @@ export interface BusStopDetailPanelProps {
  * and BusStopBottomSheet (via BusStopDetailHeader / BusStopDetailBody).
  */
 export const BusStopDetailPanel: React.FC<BusStopDetailPanelProps> = ({
-    stop,
-    cityCode,
-    currentRouteName,
-    isRouteStop,
-    isFavorite,
-    accentColor,
-    accentTextClass = "text-blue-500 dark:text-blue-400",
-    cityName,
-    pairedOppositeStop,
-    isCollapsed = false,
-    onToggleCollapse,
-    onToggleFavorite,
-    onSelectOppositeStop,
-    onRouteChange,
-    onClose,
-}) => (
+                                                                          stop,
+                                                                          cityCode,
+                                                                          currentRouteName,
+                                                                          isRouteStop,
+                                                                          isFavorite,
+                                                                          accentColor,
+                                                                          accentTextClass = "text-blue-500 dark:text-blue-400",
+                                                                          cityName,
+                                                                          pairedOppositeStop,
+                                                                          isCollapsed = false,
+                                                                          onToggleCollapse,
+                                                                          onToggleFavorite,
+                                                                          onSelectOppositeStop,
+                                                                          onRouteChange,
+                                                                          onClose,
+                                                                      }) => (
     <div className="w-full h-full flex flex-col overflow-hidden">
         <BusStopDetailHeader
             stop={stop}
@@ -352,7 +368,8 @@ export const BusStopDetailPanel: React.FC<BusStopDetailPanelProps> = ({
         {!isCollapsed && (
             <>
                 {pairedOppositeStop && onSelectOppositeStop && (
-                    <div className="px-4 py-1.5 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] shrink-0">
+                    <div
+                        className="px-4 py-1.5 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] shrink-0">
                         <BusStopOppositeStopBanner
                             pairedOppositeStop={pairedOppositeStop}
                             accentTextClass={accentTextClass}

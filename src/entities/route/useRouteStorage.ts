@@ -4,10 +4,7 @@ import {useCallback} from "react";
 import {WONJU_CITY_CODE, WONJU_DEFAULT_ROUTES} from "@entities/city/routeBoundary";
 import {getBookmarkStorageKey, getRecentRoutesStorageKey} from "@shared/config/env";
 import {triggerHaptic} from "@shared/utils/haptics";
-import {
-    readSyncedLocalStorage,
-    useSyncedLocalStorage,
-} from "@shared/utils/useSyncedLocalStorage";
+import {readSyncedLocalStorage, useSyncedLocalStorage,} from "@shared/utils/useSyncedLocalStorage";
 
 export const WONJU_DEFAULT_BOOKMARKS: string[] = [...WONJU_DEFAULT_ROUTES];
 export const EMPTY_DEFAULT_BOOKMARKS: string[] = [];

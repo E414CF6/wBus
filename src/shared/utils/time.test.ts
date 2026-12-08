@@ -1,11 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {
-    formatMinutesToTime,
-    getCurrentKstMinutes,
-    isSaturday,
-    isWeekend,
-    parseTimeToMinutes,
-} from "./time";
+import {formatMinutesToTime, getCurrentKstMinutes, isSaturday, isWeekend, parseTimeToMinutes,} from "./time";
 
 describe("timeUtils", () => {
     describe("parseTimeToMinutes", () => {

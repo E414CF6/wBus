@@ -1,9 +1,5 @@
 import type {Coordinate} from "@entities/route/types";
-import {
-    BRANCH_PALETTE,
-    isPointNearPolyline,
-    type RoutePolylineSegments,
-} from "@entities/route/polylineSegmentation";
+import {BRANCH_PALETTE, isPointNearPolyline, type RoutePolylineSegments,} from "@entities/route/polylineSegmentation";
 
 export type GenericRouteType = "EXPRESS" | "MAIN" | "BRANCH" | "VILLAGE";
 

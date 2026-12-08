@@ -175,12 +175,14 @@ const TerminusPin: React.FC<TerminusPinProps> = memo(({role, stop, formattedName
                         <span className={`text-[9px] uppercase font-extrabold tracking-wider ${styles.labelText}`}>
                             {isOrigin ? UI_TEXT.TIMETABLE.PIN_ORIGIN_LABEL : UI_TEXT.TIMETABLE.PIN_DEST_LABEL}
                         </span>
-                        <span className="font-extrabold text-[11px] max-w-[110px] truncate text-slate-900 dark:text-white">
+                        <span
+                            className="font-extrabold text-[11px] max-w-[110px] truncate text-slate-900 dark:text-white">
                             {formattedName}
                         </span>
                     </div>
                     {nextDeparture && (
-                        <div className="ml-1 pl-1.5 border-l border-slate-200 dark:border-white/15 flex flex-col items-end leading-none">
+                        <div
+                            className="ml-1 pl-1.5 border-l border-slate-200 dark:border-white/15 flex flex-col items-end leading-none">
                             <span className="font-mono font-black text-[11px] text-slate-900 dark:text-white">
                                 {nextDeparture.timeStr}
                             </span>
@@ -194,11 +196,13 @@ const TerminusPin: React.FC<TerminusPinProps> = memo(({role, stop, formattedName
                 </div>
 
                 {/* Downward Pointer Triangle */}
-                <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[6px] border-l-transparent border-r-transparent border-t-white/95 dark:border-t-slate-900/95 -mt-px"/>
+                <div
+                    className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[6px] border-l-transparent border-r-transparent border-t-white/95 dark:border-t-slate-900/95 -mt-px"/>
 
                 {/* Ground Beacon Dot */}
                 <div className="relative flex items-center justify-center w-2.5 h-2.5 -mt-0.5">
-                    <span className={`relative inline-flex rounded-full h-2 w-2 border-[1.5px] border-white dark:border-slate-950 shadow-xs ${styles.dotBg}`}/>
+                    <span
+                        className={`relative inline-flex rounded-full h-2 w-2 border-[1.5px] border-white dark:border-slate-950 shadow-xs ${styles.dotBg}`}/>
                 </div>
             </div>
         </Marker>

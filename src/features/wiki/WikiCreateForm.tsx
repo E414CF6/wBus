@@ -13,11 +13,7 @@ import {
 import {UI_TEXT} from "@shared/config/locale";
 import {getWikiCreateDraftKey, type WikiFormDraft, type WikiLocalDraft} from "./lib/wikiLocalDraft";
 import {useWikiDraftPersistence, type WikiFormDraftActions} from "./lib/useWikiDraftPersistence";
-import {
-    hasValidWikiCoords,
-    parseWikiTagsText,
-    WikiDocumentFormFields,
-} from "./WikiDocumentFormFields";
+import {hasValidWikiCoords, parseWikiTagsText, WikiDocumentFormFields,} from "./WikiDocumentFormFields";
 import {WikiDraftBanner} from "./WikiDraftBanner";
 import {WikiEditMetaBar} from "./WikiEditMetaBar";
 import {WikiMarkdownEditor} from "./WikiMarkdownEditor";

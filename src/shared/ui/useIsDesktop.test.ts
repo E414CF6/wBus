@@ -1,10 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {
-    getDesktopSnapshot,
-    getServerDesktopSnapshot,
-    isCoarsePointerDevice,
-    subscribeDesktop,
-} from "./useIsDesktop";
+import {getDesktopSnapshot, getServerDesktopSnapshot, isCoarsePointerDevice, subscribeDesktop,} from "./useIsDesktop";
 
 describe("useIsDesktop helpers in SSR / Node environment", () => {
     it("getServerDesktopSnapshot returns false for SSR consistency", () => {

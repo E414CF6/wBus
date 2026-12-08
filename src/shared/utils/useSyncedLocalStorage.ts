@@ -74,12 +74,12 @@ export function writeSyncedLocalStorage<T>(
  * SSR-safe localStorage hook with cross-tab (`storage`) and same-tab (`CustomEvent`) synchronization.
  */
 export function useSyncedLocalStorage<T>({
-    storageKey,
-    syncEventName,
-    defaultValue,
-    parse,
-    serialize = JSON.stringify,
-}: UseSyncedLocalStorageOptions<T>): {
+                                             storageKey,
+                                             syncEventName,
+                                             defaultValue,
+                                             parse,
+                                             serialize = JSON.stringify,
+                                         }: UseSyncedLocalStorageOptions<T>): {
     value: T;
     setValue: (next: T | ((prev: T) => T)) => T;
 } {

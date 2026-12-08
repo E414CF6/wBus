@@ -1,9 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {
-    emitLocalStorageSync,
-    readSyncedLocalStorage,
-    writeSyncedLocalStorage,
-} from "./useSyncedLocalStorage";
+import {emitLocalStorageSync, readSyncedLocalStorage, writeSyncedLocalStorage,} from "./useSyncedLocalStorage";
 
 function createMockStorage(initial: Record<string, string> = {}) {
     const store = new Map<string, string>(Object.entries(initial));

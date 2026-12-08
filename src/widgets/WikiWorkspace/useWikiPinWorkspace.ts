@@ -57,13 +57,13 @@ export interface UseWikiPinWorkspaceOptions {
 }
 
 export function useWikiPinWorkspace({
-    currentCityLat,
-    currentCityLng,
-    onSwitchToMap,
-    onCloseScheduleModal,
-    onClearSelectedPoi,
-    onRequestCenterMap,
-}: UseWikiPinWorkspaceOptions) {
+                                        currentCityLat,
+                                        currentCityLng,
+                                        onSwitchToMap,
+                                        onCloseScheduleModal,
+                                        onClearSelectedPoi,
+                                        onRequestCenterMap,
+                                    }: UseWikiPinWorkspaceOptions) {
     const {map} = useAppMapContext();
     const {settings, updateSettings} = useAppSettings();
     const {closeAllMapOverlays} = useMapUIActions();

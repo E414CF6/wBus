@@ -1,7 +1,12 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {NextRequest} from "next/server";
 import {GET as listWikiGET, POST as createWikiPOST} from "./route";
-import {DELETE as deleteWikiDELETE, GET as getWikiGET, PATCH as patchWikiPATCH, PUT as updateWikiPUT} from "./[slug]/route";
+import {
+    DELETE as deleteWikiDELETE,
+    GET as getWikiGET,
+    PATCH as patchWikiPATCH,
+    PUT as updateWikiPUT
+} from "./[slug]/route";
 import {PATCH as patchWikiPinPATCH} from "./[slug]/pin/route";
 import {POST as revertWikiPOST} from "./[slug]/revert/route";
 import {GET as listDiscussionsGET, POST as createDiscussionPOST} from "./[slug]/discussions/route";

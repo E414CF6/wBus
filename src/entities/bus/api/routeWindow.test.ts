@@ -1,9 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {
-    formatMinutesToTime,
-    getCurrentKstMinutes,
-    parseTimeToMinutes,
-} from "@shared/utils/time";
+import {formatMinutesToTime, getCurrentKstMinutes, parseTimeToMinutes,} from "@shared/utils/time";
 import {
     extractRouteNumber,
     getRouteOperatingWindow,

@@ -1,11 +1,5 @@
 import {WONJU_CITY_CODE} from "@entities/city/routeBoundary";
-import type {
-    BusItem,
-    BusStop,
-    BusStopArrival,
-    RawCityRoute,
-    RawNearbyStop,
-} from "@shared/types/transit";
+import type {BusItem, BusStop, BusStopArrival, RawCityRoute, RawNearbyStop,} from "@shared/types/transit";
 
 export const CITY_CODE = WONJU_CITY_CODE;
 

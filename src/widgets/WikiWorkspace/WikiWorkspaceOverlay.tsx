@@ -14,9 +14,9 @@ export interface WikiWorkspaceOverlayProps {
 }
 
 export const WikiWorkspaceOverlay: React.FC<WikiWorkspaceOverlayProps> = ({
-    workspace,
-    onSelectRouteFromWiki,
-}) => {
+                                                                              workspace,
+                                                                              onSelectRouteFromWiki,
+                                                                          }) => {
     const {
         activeWikiModal,
         setActiveWikiModal,

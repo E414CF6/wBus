@@ -24,21 +24,21 @@ interface DesktopSplitStopViewProps {
 }
 
 export const DesktopSplitStopView: React.FC<DesktopSplitStopViewProps> = ({
-    selectedStop,
-    isSelectedStopRouteStop,
-    pairedOppositeStop,
-    isFavoriteStop,
-    toggleFavoriteStop,
-    onClose,
-    onSelectStop,
-    colorTheme,
-    cityName,
-    selectedRoute,
-    currentCityCode,
-    onRouteChange,
-    isCollapsed = false,
-    onToggleCollapse,
-}) => {
+                                                                              selectedStop,
+                                                                              isSelectedStopRouteStop,
+                                                                              pairedOppositeStop,
+                                                                              isFavoriteStop,
+                                                                              toggleFavoriteStop,
+                                                                              onClose,
+                                                                              onSelectStop,
+                                                                              colorTheme,
+                                                                              cityName,
+                                                                              selectedRoute,
+                                                                              currentCityCode,
+                                                                              onRouteChange,
+                                                                              isCollapsed = false,
+                                                                              onToggleCollapse,
+                                                                          }) => {
     const {map} = useAppMapContext();
 
     const handleSelectOppositeStop = useCallback(

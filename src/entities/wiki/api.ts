@@ -14,6 +14,7 @@ export interface WikiApiErrorPayload {
     error?: string;
     currentVersion?: number;
     latestDocument?: WikiPageDocument;
+
     [key: string]: unknown;
 }
 

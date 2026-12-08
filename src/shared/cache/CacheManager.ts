@@ -50,6 +50,14 @@ export class CacheManager<T> {
     }
 
     /**
+     * Get cache size
+     * @internal Used for monitoring and testing
+     */
+    get size(): number {
+        return this.cache.size;
+    }
+
+    /**
      * Get cached data or return null if not found or expired
      */
     get(key: string): T | null {
@@ -159,14 +167,6 @@ export class CacheManager<T> {
     // noinspection JSUnusedGlobalSymbols
     keys(): string[] {
         return Array.from(this.cache.keys());
-    }
-
-    /**
-     * Get cache size
-     * @internal Used for monitoring and testing
-     */
-    get size(): number {
-        return this.cache.size;
     }
 
     /**
