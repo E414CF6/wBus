@@ -7,7 +7,14 @@ import {
     TagoCityRouteSchema,
     TagoNearbyStopSchema,
 } from "@shared/api/schemas";
-import {type CachedData, getCachedOrFetch, peekCached} from "@shared/cache/server";
+import {
+    type CachedData,
+    distributedCache,
+    getCachedOrFetch,
+    peekCached,
+    setCached,
+    trackBackgroundPromise
+} from "@shared/cache/server";
 import {API_PRIORITY} from "@shared/utils/concurrency";
 import {
     isRouteInServiceWindow,
@@ -274,8 +281,35 @@ const ROUTE_CACHE_OPTIONS = {
     useDistributedCache: true,
 } as const;
 
+function buildRouteNumbersIndex(routes: RawCityRoute[]): Record<string, string[]> {
+    const map: Record<string, string[]> = {};
+    for (const r of routes) {
+        const no = String(r.routeno ?? "").trim();
+        const id = String(r.routeid ?? "").trim();
+        if (!no || !id) continue;
+        if (!map[no]) map[no] = [];
+        if (!map[no].includes(id)) map[no].push(id);
+    }
+    return map;
+}
+
+function seedRouteNumbersIndex(cityCode: string, routes: RawCityRoute[]): void {
+    if (!routes || routes.length === 0) return;
+    const indexKey = `routes-map:${cityCode}`;
+    const index = buildRouteNumbersIndex(routes);
+    setCached(indexKey, index);
+    trackBackgroundPromise(
+        distributedCache.set(
+            indexKey,
+            {data: index, timestamp: Date.now(), meta: {status: "hit", layer: "origin", ageMs: 0}},
+            ROUTE_CACHE_OPTIONS.ttlSeconds + ROUTE_CACHE_OPTIONS.staleWhileRevalidateSeconds
+        )
+    );
+}
+
 export async function getCachedCityRoutes(cityCode: string, routeNo?: string) {
     const allCacheKey = `routes:${cityCode}:all`;
+    const indexCacheKey = `routes-map:${cityCode}`;
 
     if (routeNo) {
         const cachedAll = peekCached<RawCityRoute[]>(
@@ -284,10 +318,43 @@ export async function getCachedCityRoutes(cityCode: string, routeNo?: string) {
         );
         if (cachedAll?.data && cachedAll.data.length > 0) {
             registerCityRoutesMapping(cityCode, cachedAll.data);
-            const exact = cachedAll.data.filter((r) => String(r.routeno) === routeNo);
+            const exact = cachedAll.data.filter((r) => String(r.routeno) === routeNo || r.routeid === routeNo);
             if (exact.length > 0) {
                 return {data: exact, meta: cachedAll.meta};
             }
+        }
+
+        // Fast-path: check compact L1/L2 routeNo -> routeIds index before fetching full city catalog
+        const cachedIndex = peekCached<Record<string, string[]>>(
+            indexCacheKey,
+            ROUTE_CACHE_OPTIONS.ttlSeconds + ROUTE_CACHE_OPTIONS.staleWhileRevalidateSeconds
+        );
+        let indexMap = cachedIndex?.data;
+        let indexMeta = cachedIndex?.meta;
+
+        if (!indexMap) {
+            const l2Index = await distributedCache.get<CachedData<Record<string, string[]>>>(indexCacheKey, 250);
+            if (l2Index?.data && typeof l2Index.data === "object") {
+                const ageMs = Date.now() - (l2Index.timestamp || Date.now());
+                if (ageMs <= (ROUTE_CACHE_OPTIONS.ttlSeconds + ROUTE_CACHE_OPTIONS.staleWhileRevalidateSeconds) * 1000) {
+                    setCached(indexCacheKey, l2Index.data);
+                    indexMap = l2Index.data;
+                    indexMeta = {status: "hit", layer: "redis", ageMs};
+                }
+            }
+        }
+
+        const mappedIds = indexMap?.[routeNo];
+        if (Array.isArray(mappedIds) && mappedIds.length > 0) {
+            const minimalRoutes: RawCityRoute[] = mappedIds.map((routeid) => ({
+                routeid,
+                routeno: routeNo,
+            }));
+            registerCityRoutesMapping(cityCode, minimalRoutes);
+            return {
+                data: minimalRoutes,
+                meta: indexMeta ?? {status: "hit", layer: "memory", ageMs: 0},
+            };
         }
     }
 
@@ -307,6 +374,9 @@ export async function getCachedCityRoutes(cityCode: string, routeNo?: string) {
         );
         if (allResult.data && allResult.data.length > 0) {
             registerCityRoutesMapping(cityCode, allResult.data);
+            if (!peekCached(indexCacheKey, ROUTE_CACHE_OPTIONS.ttlSeconds)) {
+                seedRouteNumbersIndex(cityCode, allResult.data);
+            }
         }
     } catch {
         allLookupFailed = true;

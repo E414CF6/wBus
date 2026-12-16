@@ -1,7 +1,7 @@
 import "server-only";
 
 import {get as blobGet, head as blobHead, put as blobPut} from "@vercel/blob";
-import fs from "fs";
+import fsp from "fs/promises";
 import path from "path";
 
 /**
@@ -9,10 +9,12 @@ import path from "path";
  *
  * Persists semi-static JSON artifacts (`schedule.json`, `routes/{cityCode}/{routeId}.json`)
  * across Vercel serverless cold starts via `@vercel/blob` when configured,
- * with TTL-bounded `/tmp` container cache and `public/` fallback on the local filesystem.
+ * with TTL-bounded async `/tmp` container cache, `public/` fallback, and in-flight read coalescing.
  */
 
 const DEFAULT_TMP_MAX_AGE_MS = 5 * 60 * 1000; // 5 minutes before re-validating against Vercel Blob
+
+const inflightArtifactReads = new Map<string, Promise<{ data: unknown; source: "tmp" | "public" | "blob" } | null>>();
 
 function isBlobConfigured(): boolean {
     return Boolean(
@@ -44,6 +46,90 @@ export interface ArtifactGetOptions {
     tmpMaxAgeMs?: number;
     /** Skip /tmp read and fetch directly from Blob/public */
     bypassTmp?: boolean;
+}
+
+async function readJsonFromTmp(
+    tmpPath: string,
+    blobConfigured: boolean,
+    tmpMaxAgeMs: number
+): Promise<{ fresh: unknown | null; stale: unknown | null }> {
+    try {
+        const stats = await fsp.stat(/*turbopackIgnore: true*/ tmpPath);
+        const ageMs = Date.now() - stats.mtimeMs;
+        const content = await fsp.readFile(/*turbopackIgnore: true*/ tmpPath, "utf-8");
+        const parsed = JSON.parse(content);
+        if (!blobConfigured || ageMs <= tmpMaxAgeMs) {
+            return {fresh: parsed, stale: null};
+        }
+        return {fresh: null, stale: parsed};
+    } catch {
+        return {fresh: null, stale: null};
+    }
+}
+
+async function readJsonFileAsync<T>(filePath: string): Promise<T | null> {
+    try {
+        const content = await fsp.readFile(/*turbopackIgnore: true*/ filePath, "utf-8");
+        return JSON.parse(content) as T;
+    } catch {
+        return null;
+    }
+}
+
+async function executeGetJson<T>(
+    cleanKey: string,
+    options?: ArtifactGetOptions
+): Promise<{ data: T; source: "tmp" | "public" | "blob" } | null> {
+    const blobConfigured = isBlobConfigured();
+    const tmpMaxAgeMs = options?.tmpMaxAgeMs ?? DEFAULT_TMP_MAX_AGE_MS;
+
+    // 1. Check ephemeral /tmp container cache first (bounded by tmpMaxAgeMs when Blob is active)
+    const tmpPath = path.join("/tmp", cleanKey);
+    let staleTmpData: T | null = null;
+    if (!options?.bypassTmp) {
+        const tmpRes = await readJsonFromTmp(tmpPath, blobConfigured, tmpMaxAgeMs);
+        if (tmpRes.fresh !== null) {
+            return {data: tmpRes.fresh as T, source: "tmp"};
+        }
+        if (tmpRes.stale !== null) {
+            staleTmpData = tmpRes.stale as T;
+        }
+    }
+
+    // 2. Check Vercel Blob if configured
+    if (blobConfigured) {
+        const access = getBlobAccessMode();
+        try {
+            const res = await blobGet(cleanKey, {access});
+            if (res && res.statusCode === 200 && res.stream) {
+                const text = await new Response(res.stream).text();
+                const parsed = JSON.parse(text) as T;
+                // Warm /tmp and refresh mtime asynchronously for subsequent requests on the same container
+                void fsp.mkdir(path.dirname(tmpPath), {recursive: true})
+                    .then(() => fsp.writeFile(/*turbopackIgnore: true*/ tmpPath, text, "utf-8"))
+                    .catch(() => undefined);
+                return {data: parsed, source: "blob"};
+            }
+        } catch {
+            // Blob missing or transient failure: fall back to expired /tmp if present, then bundled public/ asset
+            if (staleTmpData !== null) {
+                return {data: staleTmpData, source: "tmp"};
+            }
+        }
+    }
+
+    // 3. Check bundled public/ filesystem asset
+    const publicPath = path.join(process.cwd(), "public", cleanKey);
+    const publicData = await readJsonFileAsync<T>(publicPath);
+    if (publicData !== null) {
+        return {data: publicData, source: "public"};
+    }
+
+    if (staleTmpData !== null) {
+        return {data: staleTmpData, source: "tmp"};
+    }
+
+    return null;
 }
 
 export const artifactStore = {
@@ -78,70 +164,18 @@ export const artifactStore = {
         options?: ArtifactGetOptions
     ): Promise<{ data: T; source: "tmp" | "public" | "blob" } | null> {
         const cleanKey = relativeKey.replace(/^\/+/, "");
-        const blobConfigured = isBlobConfigured();
-        const tmpMaxAgeMs = options?.tmpMaxAgeMs ?? DEFAULT_TMP_MAX_AGE_MS;
+        const inflightKey = `${cleanKey}:${options?.bypassTmp ? "1" : "0"}:${options?.tmpMaxAgeMs ?? DEFAULT_TMP_MAX_AGE_MS}`;
 
-        // 1. Check ephemeral /tmp container cache first (bounded by tmpMaxAgeMs when Blob is active)
-        const tmpPath = path.join("/tmp", cleanKey);
-        let staleTmpData: T | null = null;
-        if (!options?.bypassTmp) {
-            try {
-                if (fs.existsSync(/*turbopackIgnore: true*/ tmpPath)) {
-                    const stats = fs.statSync(/*turbopackIgnore: true*/ tmpPath);
-                    const ageMs = Date.now() - stats.mtimeMs;
-                    const content = fs.readFileSync(/*turbopackIgnore: true*/ tmpPath, "utf-8");
-                    const parsed = JSON.parse(content) as T;
-                    if (!blobConfigured || ageMs <= tmpMaxAgeMs) {
-                        return {data: parsed, source: "tmp"};
-                    }
-                    staleTmpData = parsed;
-                }
-            } catch {
-                // Corrupted /tmp entry: continue to durable store / bundled public asset
-            }
+        const existing = inflightArtifactReads.get(inflightKey);
+        if (existing) {
+            return existing as Promise<{ data: T; source: "tmp" | "public" | "blob" } | null>;
         }
 
-        // 2. Check Vercel Blob if configured
-        if (blobConfigured) {
-            const access = getBlobAccessMode();
-            try {
-                const res = await blobGet(cleanKey, {access});
-                if (res && res.statusCode === 200 && res.stream) {
-                    const text = await new Response(res.stream).text();
-                    const parsed = JSON.parse(text) as T;
-                    // Warm /tmp and refresh mtime for subsequent requests on the same container
-                    try {
-                        fs.mkdirSync(path.dirname(tmpPath), {recursive: true});
-                        fs.writeFileSync(/*turbopackIgnore: true*/ tmpPath, text, "utf-8");
-                    } catch {
-                        // Ignore /tmp write error
-                    }
-                    return {data: parsed, source: "blob"};
-                }
-            } catch {
-                // Blob missing or transient failure: fall back to expired /tmp if present, then bundled public/ asset
-                if (staleTmpData !== null) {
-                    return {data: staleTmpData, source: "tmp"};
-                }
-            }
-        }
-
-        // 3. Check bundled public/ filesystem asset
-        const publicPath = path.join(process.cwd(), "public", cleanKey);
-        try {
-            if (fs.existsSync(/*turbopackIgnore: true*/ publicPath)) {
-                const content = fs.readFileSync(/*turbopackIgnore: true*/ publicPath, "utf-8");
-                return {data: JSON.parse(content) as T, source: "public"};
-            }
-        } catch {
-            // Ignore
-        }
-
-        if (staleTmpData !== null) {
-            return {data: staleTmpData, source: "tmp"};
-        }
-
-        return null;
+        const promise = executeGetJson<T>(cleanKey, options).finally(() => {
+            inflightArtifactReads.delete(inflightKey);
+        });
+        inflightArtifactReads.set(inflightKey, promise);
+        return promise;
     },
 
     async putJson<T>(
@@ -154,42 +188,42 @@ export const artifactStore = {
         const serialized = usePretty ? JSON.stringify(value, null, 2) : JSON.stringify(value);
         const [tmpPath, publicPath] = resolveFsCandidates(cleanKey);
 
-        // 1. Write /tmp container cache
-        try {
-            fs.mkdirSync(path.dirname(tmpPath), {recursive: true});
-            fs.writeFileSync(/*turbopackIgnore: true*/ tmpPath, serialized, "utf-8");
-        } catch {
-            // Ignore
-        }
+        // 1. Write /tmp container cache asynchronously
+        const tmpWritePromise = fsp
+            .mkdir(path.dirname(tmpPath), {recursive: true})
+            .then(() => fsp.writeFile(/*turbopackIgnore: true*/ tmpPath, serialized, "utf-8"))
+            .catch(() => undefined);
 
         // 2. Persist to Vercel Blob if configured
+        let blobPromise: Promise<void> = Promise.resolve();
         if (isBlobConfigured()) {
             const access = getBlobAccessMode();
-            try {
-                await blobPut(cleanKey, serialized, {
-                    access,
-                    allowOverwrite: true,
-                    addRandomSuffix: false,
-                    contentType: "application/json; charset=utf-8",
+            blobPromise = blobPut(cleanKey, serialized, {
+                access,
+                allowOverwrite: true,
+                addRandomSuffix: false,
+                contentType: "application/json; charset=utf-8",
+            })
+                .then(() => undefined)
+                .catch((err) => {
+                    console.warn(`[ArtifactStore] Blob PUT failed for '${cleanKey}':`, err instanceof Error ? err.message : err);
+                    if (options?.strict) {
+                        throw err;
+                    }
                 });
-            } catch (err) {
-                console.warn(`[ArtifactStore] Blob PUT failed for '${cleanKey}':`, err instanceof Error ? err.message : err);
-                if (options?.strict) {
-                    throw err;
-                }
-            }
         } else if (options?.strict) {
             throw new Error(`Blob store is not configured for strict write '${cleanKey}'`);
         }
 
         // 3. Persist to local public/ directory only when running locally (non-serverless)
-        if (!options?.skipPublicWrite && !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
-            try {
-                fs.mkdirSync(path.dirname(publicPath), {recursive: true});
-                fs.writeFileSync(/*turbopackIgnore: true*/ publicPath, serialized, "utf-8");
-            } catch {
-                // Ignore read-only FS
-            }
-        }
+        const publicWritePromise =
+            !options?.skipPublicWrite && !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME
+                ? fsp
+                    .mkdir(path.dirname(publicPath), {recursive: true})
+                    .then(() => fsp.writeFile(/*turbopackIgnore: true*/ publicPath, serialized, "utf-8"))
+                    .catch(() => undefined)
+                : Promise.resolve();
+
+        await Promise.all([tmpWritePromise, blobPromise, publicWritePromise]);
     },
 };

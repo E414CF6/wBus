@@ -34,8 +34,19 @@ import type {
 } from "./types";
 
 const REDIS_PAGE_PREFIX = "wiki:page:";
+const REDIS_INDEX_PINS_KEY = "wiki:index:pins:v1";
+const REDIS_INDEX_DEFAULT_KEY = "wiki:index:default:v1";
+const REDIS_MIGRATED_KEY = "wiki:migrated:v1";
 const REDIS_RATE_PREFIX = "wiki:ratelimit:";
 const REDIS_CACHE_TTL_SECONDS = 3600;
+const REDIS_INDEX_TTL_SECONDS = 300;
+
+async function invalidateWikiIndexCaches(): Promise<void> {
+    await Promise.all([
+        distributedCache.del(REDIS_INDEX_PINS_KEY).catch(() => false),
+        distributedCache.del(REDIS_INDEX_DEFAULT_KEY).catch(() => false),
+    ]);
+}
 
 const BLOB_PAGE_PREFIX = "wiki/pages";
 const BLOB_REVISION_PREFIX = "wiki/revisions";
@@ -399,12 +410,19 @@ async function ensureLegacyMigrated(db: WikiDatabase): Promise<void> {
     }
 
     bootstrapPromise = (async () => {
+        const migratedCached = await distributedCache.get<boolean>(REDIS_MIGRATED_KEY, 250).catch(() => null);
+        if (migratedCached === true) {
+            return;
+        }
+
         const existingRows = await db
             .select({
                 slug: wikiPages.slug,
             })
-            .from(wikiPages);
+            .from(wikiPages)
+            .limit(1);
         if (existingRows.length > 0) {
+            void distributedCache.set(REDIS_MIGRATED_KEY, true, 7 * 86400).catch(() => false);
             return;
         }
 
@@ -415,6 +433,7 @@ async function ensureLegacyMigrated(db: WikiDatabase): Promise<void> {
         for (const candidateSlug of blobSlugs) {
             await migrateSingleSlugFromBlob(db, candidateSlug);
         }
+        void distributedCache.set(REDIS_MIGRATED_KEY, true, 7 * 86400).catch(() => false);
     })().catch((err) => {
         bootstrapPromise = null;
         throw err;
@@ -571,15 +590,35 @@ export async function listWikiPages(filters?: {
         };
     }
 
+    const q = filters?.query?.trim();
+    const offset = Math.max(0, filters?.offset ?? 0);
+    const limit = Math.min(MAX_LIST_LIMIT, Math.max(1, filters?.limit ?? DEFAULT_LIST_LIMIT));
+    const pinsOnly = Boolean(filters?.pinsOnly);
+
+    const indexCacheKey =
+        !q && offset === 0
+            ? pinsOnly && limit === MAX_LIST_LIMIT
+                ? REDIS_INDEX_PINS_KEY
+                : !pinsOnly && limit === DEFAULT_LIST_LIMIT
+                    ? REDIS_INDEX_DEFAULT_KEY
+                    : null
+            : null;
+
+    if (indexCacheKey) {
+        const cachedIndex = await distributedCache.get<WikiIndexData>(indexCacheKey, 350).catch(() => null);
+        if (cachedIndex && Array.isArray(cachedIndex.pages)) {
+            return cachedIndex;
+        }
+    }
+
     const db = getDb();
     await ensureLegacyMigrated(db);
 
     const conditions = [];
-    if (filters?.pinsOnly) {
+    if (pinsOnly) {
         conditions.push(isNotNull(wikiPages.lat), isNotNull(wikiPages.lng));
     }
 
-    const q = filters?.query?.trim();
     if (q) {
         const pattern = `%${escapeLikePattern(q)}%`;
         conditions.push(
@@ -593,8 +632,7 @@ export async function listWikiPages(filters?: {
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-    const offset = Math.max(0, filters?.offset ?? 0);
-    const limit = Math.min(MAX_LIST_LIMIT, Math.max(1, filters?.limit ?? DEFAULT_LIST_LIMIT));
+    const includeRecentChanges = !pinsOnly && !q && offset === 0;
 
     const [pageRows, totalRows, recentRows] = await Promise.all([
         db
@@ -608,21 +646,23 @@ export async function listWikiPages(filters?: {
             .select({total: count()})
             .from(wikiPages)
             .where(whereClause),
-        db
-            .select({
-                slug: wikiRevisions.slug,
-                pinColor: wikiPages.pinColor,
-                version: wikiRevisions.version,
-                summary: wikiRevisions.summary,
-                editorNickname: wikiRevisions.editorNickname,
-                editorId: wikiRevisions.editorId,
-                diffStats: wikiRevisions.diffStats,
-                createdAt: wikiRevisions.createdAt,
-            })
-            .from(wikiRevisions)
-            .innerJoin(wikiPages, eq(wikiRevisions.slug, wikiPages.slug))
-            .orderBy(desc(wikiRevisions.createdAt))
-            .limit(30),
+        includeRecentChanges
+            ? db
+                .select({
+                    slug: wikiRevisions.slug,
+                    pinColor: wikiPages.pinColor,
+                    version: wikiRevisions.version,
+                    summary: wikiRevisions.summary,
+                    editorNickname: wikiRevisions.editorNickname,
+                    editorId: wikiRevisions.editorId,
+                    diffStats: wikiRevisions.diffStats,
+                    createdAt: wikiRevisions.createdAt,
+                })
+                .from(wikiRevisions)
+                .innerJoin(wikiPages, eq(wikiRevisions.slug, wikiPages.slug))
+                .orderBy(desc(wikiRevisions.createdAt))
+                .limit(30)
+            : Promise.resolve([]),
     ]);
 
     const totalCount = Number(totalRows[0]?.total ?? 0);
@@ -642,7 +682,7 @@ export async function listWikiPages(filters?: {
         diffStats: r.diffStats,
     }));
 
-    return {
+    const result: WikiIndexData = {
         updatedAt: pageRows[0]?.updatedAt
             ? pageRows[0].updatedAt instanceof Date
                 ? pageRows[0].updatedAt.toISOString()
@@ -653,6 +693,12 @@ export async function listWikiPages(filters?: {
         totalCount,
         hasMore: offset + pages.length < totalCount,
     };
+
+    if (indexCacheKey) {
+        void distributedCache.set(indexCacheKey, result, REDIS_INDEX_TTL_SECONDS).catch(() => false);
+    }
+
+    return result;
 }
 
 export async function createWikiPage(input: {
@@ -750,9 +796,12 @@ export async function createWikiPage(input: {
         throw err;
     }
 
-    await distributedCache
-        .set(`${REDIS_PAGE_PREFIX}${slug}`, doc, REDIS_CACHE_TTL_SECONDS)
-        .catch(() => false);
+    await Promise.all([
+        distributedCache
+            .set(`${REDIS_PAGE_PREFIX}${slug}`, doc, REDIS_CACHE_TTL_SECONDS)
+            .catch(() => false),
+        invalidateWikiIndexCaches(),
+    ]);
 
     return doc;
 }
@@ -952,12 +1001,15 @@ export async function saveWikiPageEdit(input: {
         return {document: rowToDocument(savedRow), revision};
     });
 
-    if (result.document.slug !== slug) {
-        await distributedCache.del(`${REDIS_PAGE_PREFIX}${slug}`).catch(() => false);
-    }
-    await distributedCache
-        .set(`${REDIS_PAGE_PREFIX}${result.document.slug}`, result.document, REDIS_CACHE_TTL_SECONDS)
-        .catch(() => false);
+    await Promise.all([
+        result.document.slug !== slug
+            ? distributedCache.del(`${REDIS_PAGE_PREFIX}${slug}`).catch(() => false)
+            : Promise.resolve(false),
+        distributedCache
+            .set(`${REDIS_PAGE_PREFIX}${result.document.slug}`, result.document, REDIS_CACHE_TTL_SECONDS)
+            .catch(() => false),
+        invalidateWikiIndexCaches(),
+    ]);
 
     return result;
 }
@@ -1134,9 +1186,12 @@ export async function revertWikiPage(input: {
         return {document: rowToDocument(updatedRows[0]), revision};
     });
 
-    await distributedCache
-        .set(`${REDIS_PAGE_PREFIX}${slug}`, result.document, REDIS_CACHE_TTL_SECONDS)
-        .catch(() => false);
+    await Promise.all([
+        distributedCache
+            .set(`${REDIS_PAGE_PREFIX}${slug}`, result.document, REDIS_CACHE_TTL_SECONDS)
+            .catch(() => false),
+        invalidateWikiIndexCaches(),
+    ]);
 
     return result;
 }
@@ -1160,9 +1215,12 @@ export async function setWikiPageProtection(
     }
 
     const updated = rowToDocument(updatedRows[0]);
-    await distributedCache
-        .set(`${REDIS_PAGE_PREFIX}${normalized}`, updated, REDIS_CACHE_TTL_SECONDS)
-        .catch(() => false);
+    await Promise.all([
+        distributedCache
+            .set(`${REDIS_PAGE_PREFIX}${normalized}`, updated, REDIS_CACHE_TTL_SECONDS)
+            .catch(() => false),
+        invalidateWikiIndexCaches(),
+    ]);
 
     return updated;
 }
@@ -1285,9 +1343,12 @@ export async function updateWikiPinMeta(input: {
         return {document: rowToDocument(updatedRows[0]), revision};
     });
 
-    await distributedCache
-        .set(`${REDIS_PAGE_PREFIX}${slug}`, result.document, REDIS_CACHE_TTL_SECONDS)
-        .catch(() => false);
+    await Promise.all([
+        distributedCache
+            .set(`${REDIS_PAGE_PREFIX}${slug}`, result.document, REDIS_CACHE_TTL_SECONDS)
+            .catch(() => false),
+        invalidateWikiIndexCaches(),
+    ]);
 
     return result;
 }
@@ -1307,5 +1368,8 @@ export async function deleteWikiPage(slug: string): Promise<void> {
     }
 
     await db.delete(wikiPages).where(eq(wikiPages.slug, normalized));
-    await distributedCache.del(`${REDIS_PAGE_PREFIX}${normalized}`).catch(() => false);
+    await Promise.all([
+        distributedCache.del(`${REDIS_PAGE_PREFIX}${normalized}`).catch(() => false),
+        invalidateWikiIndexCaches(),
+    ]);
 }

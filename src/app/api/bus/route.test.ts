@@ -4,12 +4,17 @@ import {GET} from "./route";
 
 const mockGetCachedCityRoutes = vi.fn();
 const mockFetchBusLocations = vi.fn();
+const mockGetClientPollHint = vi.fn(
+    (_routeIds?: unknown, _cityCode?: unknown): { inService: boolean; nextPollAfterMs?: number } => ({
+        inService: true,
+    })
+);
 
 vi.mock("@entities/bus/server", () => ({
     fetchBusLocations: (...args: unknown[]) => mockFetchBusLocations(...args),
     getAdaptiveTtlSeconds: () => 8,
     getCachedCityRoutes: (...args: unknown[]) => mockGetCachedCityRoutes(...args),
-    getClientPollHint: () => ({inService: true}),
+    getClientPollHint: (routeIds?: unknown, cityCode?: unknown) => mockGetClientPollHint(routeIds, cityCode),
     warmRouteWindowResources: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -18,6 +23,10 @@ vi.mock("@shared/cache/server", () => ({
         data: await fetcher(),
         timestamp: Date.now(),
         meta: {status: "miss", layer: "origin", ageMs: 0},
+    }),
+    warmL1BatchFromDistributedCache: async () => ({
+        checkedL2Keys: new Set<string>(),
+        staleL2Fallbacks: new Map(),
     }),
 }));
 
@@ -134,5 +143,15 @@ describe("GET /api/bus", () => {
         expect(body.meta.inService).toBeUndefined();
         expect(res.headers.get("X-Cache-Degraded")).toBe("true");
         expect(res.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    it("extends CDN Cache-Control when route is outside operating service window", async () => {
+        mockFetchBusLocations.mockResolvedValueOnce([]);
+        mockGetClientPollHint.mockReturnValueOnce({inService: false, nextPollAfterMs: 180000});
+
+        const req = new NextRequest("http://localhost:3000/api/bus?routeIds=WJB251000068&cityCode=32020");
+        const res = await GET(req);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Cache-Control")).toContain("s-maxage=60");
     });
 });

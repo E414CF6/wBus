@@ -1,6 +1,6 @@
 import {getCachedOrFetch, setCached, trackBackgroundPromise} from "@shared/cache/server";
 import {artifactStore} from "@shared/cache/artifactStore";
-import {calculatePolylineMeters} from "@entities/route/polylineChunker";
+import {calculatePolylineMeters, normalizePolylineCoords} from "@entities/route/polylineChunker";
 import type {GeoPolyline} from "@shared/types/transit";
 import type {RawBusStop} from "../tago/tagoTypes";
 import {fetchTopisJson, SBUS_WEB_BASE, SEOUL_CITY_CODE} from "./seoulClient";
@@ -121,9 +121,12 @@ export async function getSeoulRouteBundle(routeId: string): Promise<{
                 }
             }
 
+            const normalizedUp = normalizePolylineCoords(finalUp);
+            const normalizedDown = finalUp === finalDown ? normalizedUp : normalizePolylineCoords(finalDown);
+
             const totalDist = Math.round(
-                calculatePolylineMeters(finalDown) +
-                (finalUp !== finalDown ? calculatePolylineMeters(finalUp) : 0)
+                calculatePolylineMeters(normalizedDown) +
+                (normalizedUp !== normalizedDown ? calculatePolylineMeters(normalizedUp) : 0)
             );
 
             const polyline: GeoPolyline = {
@@ -131,8 +134,8 @@ export async function getSeoulRouteBundle(routeId: string): Promise<{
                 route_no: routeName,
                 stops_count: stops.length,
                 total_dist: totalDist,
-                up_polyline: finalUp,
-                down_polyline: finalDown,
+                up_polyline: normalizedUp,
+                down_polyline: normalizedDown,
                 ...(isFallback ? {is_fallback: true} : {}),
                 stops: stops.map((s) => ({
                     id: s.nodeid,

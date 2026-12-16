@@ -1,4 +1,5 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
+import {distributedCache} from "@shared/cache/distributedCache";
 import {formatMinutesToTime, getCurrentKstMinutes, parseTimeToMinutes,} from "@shared/utils/time";
 import {
     extractRouteNumber,
@@ -6,6 +7,7 @@ import {
     invalidateRouteWindowScheduleCache,
     isRouteInServiceWindow,
     recordRouteBusActivity,
+    registerCityRoutesMapping,
     registerRouteIdMapping,
     resolveRouteNumber,
 } from "./routeWindow";
@@ -129,6 +131,21 @@ describe("routeWindow utility functions", () => {
             const win = getRouteOperatingWindow("WJB251000888", "32020", {routeNoHint: "34"});
             expect(win.routeNo).toBe("34");
             expect(win.source).toBe("schedule_json");
+        });
+
+        it("skips redundant Redis route-id-map writes when city mappings have not changed", () => {
+            const setSpy = vi.spyOn(distributedCache, "set").mockResolvedValue(true);
+            const sampleRoutes = [
+                {routeid: "DEDUPE_ID_1", routeno: "30"},
+                {routeid: "DEDUPE_ID_2", routeno: "34"},
+            ];
+
+            registerCityRoutesMapping("32099", sampleRoutes);
+            registerCityRoutesMapping("32099", sampleRoutes);
+            registerCityRoutesMapping("32099", sampleRoutes);
+
+            expect(setSpy).toHaveBeenCalledTimes(1);
+            setSpy.mockRestore();
         });
     });
 });

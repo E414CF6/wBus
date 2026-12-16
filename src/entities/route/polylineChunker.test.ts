@@ -6,6 +6,7 @@ import {
     connectTurningPoint,
     findTurningDirection,
     isExcessiveDetour,
+    normalizePolylineCoords,
     smoothPolylineSpline,
     stitchPolylineSegments,
 } from "./polylineChunker";
@@ -208,6 +209,20 @@ describe("polylineChunker", () => {
             expect(result.upPolyline).toEqual(upPoly);
             expect(result.downPolyline[0]).toEqual(upPoly[upPoly.length - 1]);
             expect(result.downPolyline[result.downPolyline.length - 1]).toEqual([127.9200, 37.3200]);
+        });
+    });
+
+    describe("normalizePolylineCoords", () => {
+        it("rounds coordinates to 6 decimals and collapses consecutive duplicates", () => {
+            const raw: LngLatTuple[] = [
+                [127.901234567, 37.301234567],
+                [127.901234549, 37.301234549],
+                [127.912345678, 37.312345678],
+            ];
+            expect(normalizePolylineCoords(raw)).toEqual([
+                [127.901235, 37.301235],
+                [127.912346, 37.312346],
+            ]);
         });
     });
 });

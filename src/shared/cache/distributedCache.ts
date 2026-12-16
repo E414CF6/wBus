@@ -97,6 +97,35 @@ export const distributedCache = {
         }
     },
 
+    async mget<T>(keys: string[], timeoutMs?: number): Promise<Array<T | null>> {
+        if (keys.length === 0) return [];
+        const client = getRedisClient();
+        if (!client) return keys.map(() => null);
+
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const mgetPromise = client.mget<Array<T | null>>(...keys);
+            const values =
+                timeoutMs && timeoutMs > 0
+                    ? await Promise.race([
+                        mgetPromise,
+                        new Promise<null>((resolve) => {
+                            timer = setTimeout(() => resolve(null), timeoutMs);
+                        }),
+                    ])
+                    : await mgetPromise;
+            if (!Array.isArray(values)) {
+                return keys.map(() => null);
+            }
+            return keys.map((_, idx) => values[idx] ?? null);
+        } catch (err) {
+            console.warn("[DistributedCache] MGET failed:", err instanceof Error ? err.message : err);
+            return keys.map(() => null);
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    },
+
     async set<T>(key: string, value: T, ttlSeconds?: number): Promise<boolean> {
         const client = getRedisClient();
         if (!client) return false;
@@ -110,6 +139,33 @@ export const distributedCache = {
             return true;
         } catch (err) {
             console.warn(`[DistributedCache] SET failed for '${key}':`, err instanceof Error ? err.message : err);
+            return false;
+        }
+    },
+
+    async mset(
+        entries: Array<{ key: string; value: unknown; ttlSeconds?: number }>
+    ): Promise<boolean> {
+        if (entries.length === 0) return true;
+        const client = getRedisClient();
+        if (!client) return false;
+        if (entries.length === 1) {
+            return this.set(entries[0].key, entries[0].value, entries[0].ttlSeconds);
+        }
+
+        try {
+            const pipeline = client.pipeline();
+            for (const entry of entries) {
+                if (entry.ttlSeconds && entry.ttlSeconds > 0) {
+                    pipeline.set(entry.key, entry.value, {ex: Math.ceil(entry.ttlSeconds)});
+                } else {
+                    pipeline.set(entry.key, entry.value);
+                }
+            }
+            await pipeline.exec();
+            return true;
+        } catch (err) {
+            console.warn("[DistributedCache] MSET pipeline failed:", err instanceof Error ? err.message : err);
             return false;
         }
     },

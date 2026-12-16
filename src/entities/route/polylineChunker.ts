@@ -50,11 +50,29 @@ export function interpolateCatmullRom(
 }
 
 /**
+ * Rounds coordinates to 6 decimal places (~11cm precision) and removes consecutive duplicates
+ * to keep GeoJSON/Redis/Blob payloads compact without degrading map or stop-snapping accuracy.
+ */
+export function normalizePolylineCoords(coords: LngLatTuple[]): LngLatTuple[] {
+    if (coords.length === 0) return coords;
+    const out: LngLatTuple[] = [];
+    for (const pt of coords) {
+        const lng = Math.round(pt[0] * 1e6) / 1e6;
+        const lat = Math.round(pt[1] * 1e6) / 1e6;
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+        const prev = out[out.length - 1];
+        if (prev && prev[0] === lng && prev[1] === lat) continue;
+        out.push([lng, lat]);
+    }
+    return out;
+}
+
+/**
  * Generates a smooth, curved polyline through all coordinates using Catmull-Rom spline.
  * Used as a graceful fallback when OSRM cannot snap to a road (e.g. depot, bus loop, or new road).
  */
 export function smoothPolylineSpline(coords: LngLatTuple[], pointsPerSegment = 4): LngLatTuple[] {
-    if (coords.length < 3) return coords;
+    if (coords.length < 3) return normalizePolylineCoords(coords);
     const result: LngLatTuple[] = [];
     const n = coords.length;
 
@@ -68,7 +86,7 @@ export function smoothPolylineSpline(coords: LngLatTuple[], pointsPerSegment = 4
         result.push(...pts);
     }
     result.push(coords[n - 1]);
-    return result;
+    return normalizePolylineCoords(result);
 }
 
 /**

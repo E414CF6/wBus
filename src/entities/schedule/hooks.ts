@@ -1,6 +1,6 @@
 "use client";
 
-import useSWR from "swr";
+import useSWR, {useSWRConfig} from "swr";
 import {useCallback, useEffect, useState} from "react";
 
 import type {BusCacheData, CacheMetadata, ScheduleApiResponse} from "./types";
@@ -44,18 +44,22 @@ async function getIdbScheduleFallback(): Promise<CachedScheduleSnapshot | undefi
     return undefined;
 }
 
-async function fetchScheduleApi(): Promise<CachedScheduleSnapshot> {
+async function fetchScheduleApi(url = "/api/schedule", persistToIdb = true): Promise<CachedScheduleSnapshot> {
     cleanupLegacyScheduleStorage();
-    const res = await fetch("/api/schedule");
+    const res = await fetch(url);
     if (res.status === 304) {
-        const local = await getIdbScheduleFallback();
-        if (local) return local;
+        if (persistToIdb) {
+            const local = await getIdbScheduleFallback();
+            if (local) return local;
+        }
         // If 304 received without body and local cache is missing, refetch without conditional cache
-        const freshRes = await fetch("/api/schedule", {cache: "reload"});
+        const freshRes = await fetch(url, {cache: "reload"});
         const freshJson: ScheduleApiResponse = await freshRes.json();
         if (freshJson.success && freshJson.data) {
             const freshResult = {data: freshJson.data, meta: freshJson.meta || null};
-            void idbSet(STORAGE_KEYS.SCHEDULE_CACHE, freshResult, SCHEDULE_IDB_TTL_MS);
+            if (persistToIdb) {
+                void idbSet(STORAGE_KEYS.SCHEDULE_CACHE, freshResult, SCHEDULE_IDB_TTL_MS);
+            }
             return freshResult;
         }
     }
@@ -67,26 +71,54 @@ async function fetchScheduleApi(): Promise<CachedScheduleSnapshot> {
         data: json.data,
         meta: json.meta || null,
     };
-    void idbSet(STORAGE_KEYS.SCHEDULE_CACHE, result, SCHEDULE_IDB_TTL_MS);
+    if (persistToIdb) {
+        void idbSet(STORAGE_KEYS.SCHEDULE_CACHE, result, SCHEDULE_IDB_TTL_MS);
+    }
     return result;
 }
 
-export function useSchedule(enabled: boolean = true) {
+export interface UseScheduleOptions {
+    routeNo?: string;
+    view?: "summary" | "full";
+}
+
+export function useSchedule(enabled: boolean = true, options?: UseScheduleOptions) {
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [refreshToast, setRefreshToast] = useState<{
         type: "success" | "info" | "error";
         message: string;
     } | null>(null);
 
+    const {cache} = useSWRConfig();
+    const routeNo = options?.routeNo?.trim() || undefined;
+    const view = options?.view ?? "full";
+    const isFullQuery = !routeNo && view === "full";
+
+    const fullCachedSnapshot = !isFullQuery
+        ? (cache.get("scheduleData")?.data as CachedScheduleSnapshot | undefined)
+        : undefined;
+    const hasFullCached = Boolean(fullCachedSnapshot?.data?.routes?.length);
+
+    const swrKey = !enabled || hasFullCached
+        ? null
+        : isFullQuery
+            ? "scheduleData"
+            : `/api/schedule?${new URLSearchParams({
+                ...(routeNo ? {routeNo} : {}),
+                ...(view !== "full" ? {view} : {}),
+            }).toString()}`;
+
     const {data, error, isLoading, mutate} = useSWR(
-        enabled ? "scheduleData" : null,
-        fetchScheduleApi,
+        swrKey,
+        (key) => (key === "scheduleData" ? fetchScheduleApi("/api/schedule", true) : fetchScheduleApi(key, false)),
         SCHEDULE_SWR_OPTIONS
     );
 
+    const effectiveSnapshot = hasFullCached ? fullCachedSnapshot : data;
+
     useEffect(() => {
         let cancelled = false;
-        if (enabled && !data) {
+        if (enabled && isFullQuery && !data) {
             void getIdbScheduleFallback().then((local) => {
                 if (!cancelled && local) {
                     void mutate(local, false);
@@ -96,7 +128,7 @@ export function useSchedule(enabled: boolean = true) {
         return () => {
             cancelled = true;
         };
-    }, [enabled, data, mutate]);
+    }, [enabled, isFullQuery, data, mutate]);
 
     const refresh = useCallback(async (force = true) => {
         setIsRefreshing(true);
@@ -138,10 +170,10 @@ export function useSchedule(enabled: boolean = true) {
     }, [mutate]);
 
     return {
-        data: data?.data ?? null,
-        routes: data?.data?.routes ?? [],
-        meta: data?.meta ?? null,
-        isLoading: isLoading && !data?.data,
+        data: effectiveSnapshot?.data ?? null,
+        routes: effectiveSnapshot?.data?.routes ?? [],
+        meta: effectiveSnapshot?.meta ?? null,
+        isLoading: isLoading && !effectiveSnapshot?.data,
         error: error ? (error instanceof Error ? error.message : UI_TEXT.API.SCHEDULE.LOAD_ERROR) : null,
         refresh,
         isRefreshing,

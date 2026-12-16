@@ -4,9 +4,9 @@ import {createHash} from "crypto";
 
 import {SEOUL_CITY_CODE, WONJU_CITY_CODE} from "@entities/city/routeBoundary";
 import {
-    CacheManager,
     getCachedOrFetch,
     invalidateCacheByPrefixAsync,
+    peekCached,
     setCached,
     trackBackgroundPromise
 } from "@shared/cache/server";
@@ -19,6 +19,7 @@ import {
     calculatePolylineMeters,
     connectTurningPoint,
     findTurningDirection,
+    normalizePolylineCoords,
     smoothPolylineSpline,
 } from "./polylineChunker";
 
@@ -49,16 +50,13 @@ export function computeStopsHash(stops: Array<Pick<NormalizedStopInput, "nodeid"
     return createHash("sha1").update(signature).digest("hex").slice(0, 16);
 }
 
-// In-flight & L1 cache for generated route polylines
-const polylineGenerationCache = new CacheManager<GeoPolyline | null>({
-    maxSize: 500,
-    ttlMs: 24 * 60 * 60 * 1000, // 24 hours
-});
+// In-flight deduplication for on-demand polyline generation (avoids duplicating memoryCache entries)
+const pendingPolylineGenerations = new Map<string, Promise<GeoPolyline | null>>();
 
 export function getRouteSyncHealth() {
     return {
         ...getOsrmClientHealth(),
-        polylineGenerationCacheSize: polylineGenerationCache.size,
+        polylineGenerationCacheSize: pendingPolylineGenerations.size,
     };
 }
 
@@ -169,9 +167,13 @@ async function assembleRoutePolyline(params: {
         (upCoords.length >= 2 && upRes.allFallback) ||
         (hasBothDirections && downCoords.length >= 2 && downRes.allFallback);
 
-    let finalUp = snappedUp && snappedUp.length >= 2 ? snappedUp : smoothPolylineSpline(upCoords);
+    let finalUp = normalizePolylineCoords(
+        snappedUp && snappedUp.length >= 2 ? snappedUp : smoothPolylineSpline(upCoords)
+    );
     let finalDown = hasBothDirections
-        ? (snappedDown && snappedDown.length >= 2 ? snappedDown : smoothPolylineSpline(downCoords))
+        ? normalizePolylineCoords(
+            snappedDown && snappedDown.length >= 2 ? snappedDown : smoothPolylineSpline(downCoords)
+        )
         : finalUp;
 
     if (hasBothDirections && finalUp.length >= 2 && finalDown.length >= 2) {
@@ -182,8 +184,8 @@ async function assembleRoutePolyline(params: {
             turningDir,
             fetchOsrmPolyline
         );
-        finalUp = connected.upPolyline;
-        finalDown = connected.downPolyline;
+        finalUp = normalizePolylineCoords(connected.upPolyline);
+        finalDown = normalizePolylineCoords(connected.downPolyline);
     }
 
     const totalDist =
@@ -386,10 +388,10 @@ export async function refreshRouteData(
         }
 
         // Invalidate stale L1 + Redis caches for the synced city when routes were rebuilt
-        polylineGenerationCache.clear();
         if (processedCount > 0) {
             await invalidateCacheByPrefixAsync([
                 `routes:${cityCode}:`,
+                `routes-map:${cityCode}`,
                 `bus-stops:${cityCode}:`,
                 `route-stops:${cityCode}:`,
             ]);
@@ -441,8 +443,19 @@ export async function generateSingleRoutePolyline(
     cityCode = DEFAULT_CITY_CODE,
     routeNo?: string
 ): Promise<GeoPolyline | null> {
-    const cacheKey = `${cityCode}:${routeId}`;
-    return polylineGenerationCache.getOrFetch(cacheKey, async () => {
+    const l1Key = `polyline:${cityCode}:${routeId}`;
+    const cached = peekCached<GeoPolyline>(l1Key, 86400);
+    if (cached?.data && !cached.data.is_fallback) {
+        return cached.data;
+    }
+
+    const inflightKey = `${cityCode}:${routeId}`;
+    const existing = pendingPolylineGenerations.get(inflightKey);
+    if (existing) {
+        return existing;
+    }
+
+    const promise = (async (): Promise<GeoPolyline | null> => {
         try {
             // 0. For Seoul ("11"), use official TOPIS road-snapped polyline & stop sequence directly
             if (cityCode === SEOUL_CITY_CODE) {
@@ -450,10 +463,10 @@ export async function generateSingleRoutePolyline(
                     const {fetchSeoulRoutePolyline} = await import("@entities/bus/server");
                     const seoulPolyline = await fetchSeoulRoutePolyline(routeId, routeNo);
                     if (seoulPolyline && seoulPolyline.stops?.length && !seoulPolyline.is_fallback) {
-                        setCached(`polyline:${cityCode}:${routeId}`, seoulPolyline);
+                        setCached(l1Key, seoulPolyline);
                         trackBackgroundPromise(
                             distributedCache.set(
-                                `polyline:${cityCode}:${routeId}`,
+                                l1Key,
                                 {data: seoulPolyline, timestamp: Date.now()},
                                 7 * 86400
                             )
@@ -469,29 +482,31 @@ export async function generateSingleRoutePolyline(
 
             let stops: NormalizedStopInput[] = [];
 
-            // 1. Fetch route through-stations via unified transit client (with L1 + Redis cache)
+            // 1. Fetch route through-stations and (if needed) city route name in parallel
             try {
                 const {fetchRouteStops, getCachedCityRoutes} = await import("@entities/bus/server");
-                const cachedStops = await getCachedOrFetch(
-                    `bus-stops:${cityCode}:${routeId}`,
-                    () => fetchRouteStops(routeId, cityCode),
-                    {
-                        ttlSeconds: 3600,
-                        staleWhileRevalidateSeconds: 86400,
-                        staleIfErrorSeconds: 86400,
-                        shouldCache: (items) => Array.isArray(items) && items.length > 0,
-                        useDistributedCache: true,
-                    }
-                );
+                const [cachedStops, cityRoutes] = await Promise.all([
+                    getCachedOrFetch(
+                        `bus-stops:${cityCode}:${routeId}`,
+                        () => fetchRouteStops(routeId, cityCode),
+                        {
+                            ttlSeconds: 3600,
+                            staleWhileRevalidateSeconds: 86400,
+                            staleIfErrorSeconds: 86400,
+                            shouldCache: (items) => Array.isArray(items) && items.length > 0,
+                            useDistributedCache: true,
+                        }
+                    ),
+                    !routeNo ? getCachedCityRoutes(cityCode).catch(() => null) : Promise.resolve(null),
+                ]);
+
                 const rawStops = cachedStops.data;
                 if (rawStops && rawStops.length > 0) {
                     stops = normalizeStopItems(rawStops);
                 }
 
-                // Enrich route_no from city route directory if caller omitted it
-                if (!routeNo) {
-                    const cityRoutes = await getCachedCityRoutes(cityCode);
-                    const matched = cityRoutes.data?.find((r) => r.routeid === routeId);
+                if (!routeNo && cityRoutes?.data) {
+                    const matched = cityRoutes.data.find((r) => r.routeid === routeId);
                     if (matched?.routeno) {
                         routeNo = String(matched.routeno);
                     }
@@ -513,17 +528,19 @@ export async function generateSingleRoutePolyline(
 
             // Only persist road-snapped polylines; skip durable caching if OSRM fell back to spline
             if (!polylineData.is_fallback) {
-                setCached(`polyline:${cityCode}:${routeId}`, polylineData);
+                setCached(l1Key, polylineData);
                 trackBackgroundPromise(
                     distributedCache.set(
-                        `polyline:${cityCode}:${routeId}`,
+                        l1Key,
                         {data: polylineData, timestamp: Date.now()},
                         7 * 86400
                     )
                 );
 
-                // Persist minified GeoPolyline under namespaced /tmp + Vercel Blob key
-                await artifactStore.putJson(`routes/${cityCode}/${routeId}.json`, polylineData, {pretty: false});
+                // Persist minified GeoPolyline under namespaced /tmp + Vercel Blob key in background
+                trackBackgroundPromise(
+                    artifactStore.putJson(`routes/${cityCode}/${routeId}.json`, polylineData, {pretty: false})
+                );
             }
 
             return polylineData;
@@ -531,10 +548,10 @@ export async function generateSingleRoutePolyline(
             console.error(`[RouteSyncService] Failed to generate polyline for ${routeId}:`, err);
             return null;
         }
-    }).then((result) => {
-        if (!result || result.is_fallback) {
-            polylineGenerationCache.delete(cacheKey);
-        }
-        return result;
+    })().finally(() => {
+        pendingPolylineGenerations.delete(inflightKey);
     });
+
+    pendingPolylineGenerations.set(inflightKey, promise);
+    return promise;
 }

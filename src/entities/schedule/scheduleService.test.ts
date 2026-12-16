@@ -1,9 +1,11 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {distributedCache} from "@shared/cache/distributedCache";
 import {
+    buildScheduleWindowsSummary,
     getCacheMetadata,
     MIN_REFRESH_INTERVAL_DAYS,
     MIN_REFRESH_INTERVAL_MS,
+    projectScheduleDataset,
     reconcileScrapedDataset,
     refreshSchedule,
 } from "./scheduleService";
@@ -170,6 +172,58 @@ describe("scheduleService caching and refresh interval", () => {
         expect(res.refreshed).toBe(false);
         expect(lockSpy).toHaveBeenCalledWith("lock:schedule:refresh", 75);
         expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it("projects summary and routeNo subsets without mutating the source dataset", () => {
+        const dataset: RouteDataset = {
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            sourceUrl: "http://its.wonju.go.kr",
+            totalRoutes: 2,
+            routes: [
+                {
+                    id: "1",
+                    rawNo: "30",
+                    routeNo: "30",
+                    dayType: "매일",
+                    origin: "장양리",
+                    destination: "연세대",
+                    firstBus: "06:00",
+                    lastBus: "22:00",
+                    runCount: "20",
+                    interval: "20",
+                    timetable: [{seq: 1, originDepTime: "06:00", destDepTime: "06:40", type: "일반", notes: ""}],
+                },
+                {
+                    id: "2",
+                    rawNo: "34",
+                    routeNo: "34",
+                    dayType: "매일",
+                    origin: "관설동",
+                    destination: "연세대",
+                    firstBus: "06:10",
+                    lastBus: "22:10",
+                    runCount: "10",
+                    interval: "30",
+                    timetable: [{seq: 1, originDepTime: "06:10", destDepTime: "06:50", type: "일반", notes: ""}],
+                },
+            ],
+        };
+
+        const summary = projectScheduleDataset(dataset, {view: "summary"});
+        expect(summary.routes).toHaveLength(2);
+        expect(summary.routes[0].timetable).toEqual([]);
+        expect(dataset.routes[0].timetable).toHaveLength(1);
+
+        const routeOnly = projectScheduleDataset(dataset, {routeNo: "30"});
+        expect(routeOnly.routes).toHaveLength(1);
+        expect(routeOnly.routes[0].routeNo).toBe("30");
+        expect(routeOnly.routes[0].timetable).toHaveLength(1);
+
+        const windows = buildScheduleWindowsSummary(dataset);
+        expect(windows.routes).toEqual([
+            {routeNo: "30", firstBus: "06:00", lastBus: "22:00", dayType: "매일"},
+            {routeNo: "34", firstBus: "06:10", lastBus: "22:10", dayType: "매일"},
+        ]);
     });
 });
 

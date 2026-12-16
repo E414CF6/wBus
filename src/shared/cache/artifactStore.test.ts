@@ -1,16 +1,15 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {artifactStore} from "./artifactStore";
 
-const {mockBlobGet, mockBlobHead, mockBlobPut, mockFs} = vi.hoisted(() => ({
+const {mockBlobGet, mockBlobHead, mockBlobPut, mockFsp} = vi.hoisted(() => ({
     mockBlobGet: vi.fn(),
     mockBlobHead: vi.fn(),
     mockBlobPut: vi.fn(),
-    mockFs: {
-        existsSync: vi.fn(),
-        statSync: vi.fn(),
-        readFileSync: vi.fn(),
-        mkdirSync: vi.fn(),
-        writeFileSync: vi.fn(),
+    mockFsp: {
+        stat: vi.fn(),
+        readFile: vi.fn(),
+        mkdir: vi.fn(),
+        writeFile: vi.fn(),
     },
 }));
 
@@ -20,9 +19,9 @@ vi.mock("@vercel/blob", () => ({
     put: mockBlobPut,
 }));
 
-vi.mock("fs", () => ({
-    default: mockFs,
-    ...mockFs,
+vi.mock("fs/promises", () => ({
+    default: mockFsp,
+    ...mockFsp,
 }));
 
 describe("artifactStore durability and /tmp freshness", () => {
@@ -33,9 +32,10 @@ describe("artifactStore durability and /tmp freshness", () => {
 
     it("re-validates against Vercel Blob when /tmp mtime exceeds tmpMaxAgeMs", async () => {
         vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-blob-token");
-        mockFs.existsSync.mockImplementation((p: string) => p === "/tmp/schedule.json");
-        mockFs.statSync.mockReturnValue({mtimeMs: Date.now() - 10 * 60 * 1000});
-        mockFs.readFileSync.mockReturnValue(JSON.stringify({version: "stale-tmp"}));
+        mockFsp.stat.mockResolvedValue({mtimeMs: Date.now() - 10 * 60 * 1000});
+        mockFsp.readFile.mockResolvedValue(JSON.stringify({version: "stale-tmp"}));
+        mockFsp.mkdir.mockResolvedValue(undefined);
+        mockFsp.writeFile.mockResolvedValue(undefined);
 
         const stream = new ReadableStream({
             start(controller) {
@@ -48,18 +48,46 @@ describe("artifactStore durability and /tmp freshness", () => {
         const res = await artifactStore.getJson<{ version: string }>("schedule.json", {tmpMaxAgeMs: 60_000});
         expect(res).toEqual({data: {version: "fresh-blob"}, source: "blob"});
         expect(mockBlobGet).toHaveBeenCalledWith("schedule.json", {access: "private"});
-        expect(mockFs.writeFileSync).toHaveBeenCalled();
+        await Promise.resolve();
+        expect(mockFsp.writeFile).toHaveBeenCalled();
     });
 
     it("falls back to expired /tmp when Vercel Blob throws a transient error", async () => {
         vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-blob-token");
-        mockFs.existsSync.mockImplementation((p: string) => p === "/tmp/schedule.json");
-        mockFs.statSync.mockReturnValue({mtimeMs: Date.now() - 10 * 60 * 1000});
-        mockFs.readFileSync.mockReturnValue(JSON.stringify({version: "stale-tmp"}));
+        mockFsp.stat.mockResolvedValue({mtimeMs: Date.now() - 10 * 60 * 1000});
+        mockFsp.readFile.mockResolvedValue(JSON.stringify({version: "stale-tmp"}));
         mockBlobGet.mockRejectedValueOnce(new Error("Blob network error"));
 
         const res = await artifactStore.getJson<{ version: string }>("schedule.json", {tmpMaxAgeMs: 60_000});
         expect(res).toEqual({data: {version: "stale-tmp"}, source: "tmp"});
+    });
+
+    it("coalesces concurrent getJson reads for the same key into a single Blob call", async () => {
+        vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-blob-token");
+        mockFsp.stat.mockRejectedValue(new Error("ENOENT"));
+        mockFsp.readFile.mockRejectedValue(new Error("ENOENT"));
+        mockFsp.mkdir.mockResolvedValue(undefined);
+        mockFsp.writeFile.mockResolvedValue(undefined);
+
+        mockBlobGet.mockImplementation(async () => {
+            await new Promise((r) => setTimeout(r, 10));
+            const stream = new ReadableStream({
+                start(controller) {
+                    controller.enqueue(new TextEncoder().encode(JSON.stringify({coalesced: true})));
+                    controller.close();
+                },
+            });
+            return {statusCode: 200, stream};
+        });
+
+        const [a, b] = await Promise.all([
+            artifactStore.getJson<{ coalesced: boolean }>("routes/32020/test.json"),
+            artifactStore.getJson<{ coalesced: boolean }>("routes/32020/test.json"),
+        ]);
+
+        expect(a?.data).toEqual({coalesced: true});
+        expect(b?.data).toEqual({coalesced: true});
+        expect(mockBlobGet).toHaveBeenCalledTimes(1);
     });
 
     it("reports checkHealth as ok even when Blob returns 404 not found, and unhealthy on auth errors", async () => {
@@ -76,6 +104,8 @@ describe("artifactStore durability and /tmp freshness", () => {
 
     it("rethrows Blob write errors when strict: true is passed to putJson", async () => {
         vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-blob-token");
+        mockFsp.mkdir.mockResolvedValue(undefined);
+        mockFsp.writeFile.mockResolvedValue(undefined);
         mockBlobPut.mockRejectedValueOnce(new Error("Blob outage"));
 
         await expect(

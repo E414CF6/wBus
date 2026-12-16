@@ -24,6 +24,12 @@ export interface CacheOptions<T = unknown> {
     shouldCache?: (data: T) => boolean;
     useDistributedCache?: boolean;
     l2TimeoutMs?: number;
+    /** Skip L2 Redis GET (used after batch MGET pre-warming already checked L2). */
+    skipL2Lookup?: boolean;
+    /** Optional pre-loaded L2 stale fallback when skipL2Lookup is true. */
+    staleFallback?: CachedData<T>;
+    /** Wait for L2 Redis SET before returning (default: false — offloaded via Next.js after()). */
+    awaitL2Write?: boolean;
 }
 
 const MEMORY_CACHE_MAX_KEYS = 2000;
@@ -162,6 +168,80 @@ export async function invalidateCacheByPrefixAsync(prefixes: string | string[]):
     return {l1Removed, l2Removed};
 }
 
+export interface BatchCacheWarmResult<T> {
+    /** Keys already confirmed missing/stale in L2 during batch MGET so single-key calls can skip L2 GET. */
+    checkedL2Keys: Set<string>;
+    /** Stale L2 entries kept in memory only for stale-if-error fallback during this batch. */
+    staleL2Fallbacks: Map<string, CachedData<T>>;
+}
+
+/**
+ * Pre-warms L1 memory cache in a single Redis MGET round-trip for a batch of keys.
+ * Only keys that are missing or expired past `ttl + swr` in L1 are queried from L2.
+ */
+export async function warmL1BatchFromDistributedCache<T>(
+    items: Array<{ key: string; ttlSeconds: number; staleWhileRevalidateSeconds?: number }>,
+    l2TimeoutMs = 300
+): Promise<BatchCacheWarmResult<T>> {
+    const checkedL2Keys = new Set<string>();
+    const staleL2Fallbacks = new Map<string, CachedData<T>>();
+    if (items.length === 0 || !distributedCache.getStatus().configured) {
+        return {checkedL2Keys, staleL2Fallbacks};
+    }
+
+    const now = Date.now();
+    const keysToFetch: Array<{ key: string; ttlSeconds: number; swrSeconds: number }> = [];
+    const seenKeys = new Set<string>();
+
+    for (const item of items) {
+        if (seenKeys.has(item.key)) continue;
+        seenKeys.add(item.key);
+        const swrSeconds = item.staleWhileRevalidateSeconds ?? DEFAULT_STALE_WHILE_REVALIDATE_SECONDS;
+        const memEntry = memoryCache.get(item.key) as CachedData<T> | null;
+        if (memEntry) {
+            const ageMs = now - memEntry.timestamp;
+            if (ageMs <= (item.ttlSeconds + swrSeconds) * 1000) {
+                continue;
+            }
+        }
+        keysToFetch.push({key: item.key, ttlSeconds: item.ttlSeconds, swrSeconds});
+    }
+
+    if (keysToFetch.length === 0) {
+        return {checkedL2Keys, staleL2Fallbacks};
+    }
+
+    const l2Values = await distributedCache.mget<CachedData<T>>(
+        keysToFetch.map((k) => k.key),
+        l2TimeoutMs
+    );
+    const afterFetchNow = Date.now();
+
+    for (let i = 0; i < keysToFetch.length; i++) {
+        const {key, ttlSeconds, swrSeconds} = keysToFetch[i];
+        checkedL2Keys.add(key);
+        const l2Entry = l2Values[i];
+        if (!l2Entry || l2Entry.data === undefined || typeof l2Entry.timestamp !== "number") {
+            continue;
+        }
+        const ageMs = afterFetchNow - l2Entry.timestamp;
+        if (ageMs <= (ttlSeconds + swrSeconds) * 1000) {
+            memoryCache.set(key, l2Entry);
+        } else {
+            staleL2Fallbacks.set(key, {
+                ...l2Entry,
+                meta: {
+                    status: l2Entry.meta?.status ?? "hit",
+                    layer: "redis",
+                    ageMs,
+                },
+            });
+        }
+    }
+
+    return {checkedL2Keys, staleL2Fallbacks};
+}
+
 /**
  * High-performance Cache-Aside pattern with Memory LRU + SWR.
  */
@@ -177,6 +257,8 @@ export async function getCachedOrFetch<T>(
     const shouldCache = options?.shouldCache;
     const useDistributedCache = options?.useDistributedCache ?? false;
     const l2TimeoutMs = options?.l2TimeoutMs ?? 400;
+    const skipL2Lookup = options?.skipL2Lookup ?? false;
+    const awaitL2Write = options?.awaitL2Write ?? false;
     const callSeq = invalidationSeq;
     const now = Date.now();
 
@@ -199,6 +281,7 @@ export async function getCachedOrFetch<T>(
                     swrSeconds,
                     staleIfErrorSeconds,
                     useDistributedCache,
+                    awaitL2Write,
                 });
                 return {
                     ...memEntry,
@@ -209,7 +292,7 @@ export async function getCachedOrFetch<T>(
 
         // 1b. Check L2 Distributed Cache (Upstash Redis) if enabled
         let l2Fallback: CachedData<T> | undefined;
-        if (useDistributedCache) {
+        if (useDistributedCache && !skipL2Lookup) {
             const l2Entry = await distributedCache.get<CachedData<T>>(key, l2TimeoutMs);
             if (l2Entry && l2Entry.data !== undefined && typeof l2Entry.timestamp === "number") {
                 const ageMs = Date.now() - l2Entry.timestamp;
@@ -236,6 +319,7 @@ export async function getCachedOrFetch<T>(
                         swrSeconds,
                         staleIfErrorSeconds,
                         useDistributedCache,
+                        awaitL2Write,
                     });
                     return {
                         ...l2Entry,
@@ -246,14 +330,17 @@ export async function getCachedOrFetch<T>(
         }
 
         const l1Fallback = memEntry ?? undefined;
+        const preloadedL2Fallback = options?.staleFallback;
+        const bestL2Fallback = l2Fallback ?? preloadedL2Fallback;
         const staleFallback =
-            l1Fallback && l2Fallback
-                ? (l2Fallback.timestamp > l1Fallback.timestamp ? l2Fallback : l1Fallback)
-                : (l2Fallback ?? l1Fallback);
+            l1Fallback && bestL2Fallback
+                ? (bestL2Fallback.timestamp > l1Fallback.timestamp ? bestL2Fallback : l1Fallback)
+                : (bestL2Fallback ?? l1Fallback);
 
         return fetchAndStore(key, fetcher, ttlSeconds, staleFallback, staleIfErrorSeconds, shouldCache, {
             swrSeconds,
             useDistributedCache,
+            awaitL2Write,
             callSeq,
         });
     }
@@ -263,6 +350,7 @@ export async function getCachedOrFetch<T>(
     return fetchAndStore(key, fetcher, ttlSeconds, memEntry, staleIfErrorSeconds, shouldCache, {
         swrSeconds,
         useDistributedCache,
+        awaitL2Write,
         callSeq,
     });
 }
@@ -274,7 +362,7 @@ async function fetchAndStore<T>(
     staleFallback?: CachedData<T>,
     staleIfErrorSeconds = DEFAULT_STALE_IF_ERROR_SECONDS,
     shouldCache?: (data: T) => boolean,
-    l2Options?: { swrSeconds?: number; useDistributedCache?: boolean; callSeq?: number }
+    l2Options?: { swrSeconds?: number; useDistributedCache?: boolean; awaitL2Write?: boolean; callSeq?: number }
 ): Promise<CachedData<T>> {
     const existing = pendingRequests.get(key);
     if (existing) return existing.promise as Promise<CachedData<T>>;
@@ -304,7 +392,11 @@ async function fetchAndStore<T>(
                 memoryCache.set(key, entry);
                 if (l2Options?.useDistributedCache) {
                     const totalL2Ttl = ttlSeconds + Math.max(l2Options.swrSeconds ?? 0, staleIfErrorSeconds);
-                    await distributedCache.set(key, entry, totalL2Ttl);
+                    if (l2Options.awaitL2Write) {
+                        await distributedCache.set(key, entry, totalL2Ttl);
+                    } else {
+                        trackBackgroundPromise(distributedCache.set(key, entry, totalL2Ttl));
+                    }
                 }
             }
             return entry;
@@ -343,7 +435,12 @@ function triggerBackgroundRevalidate<T>(
     ttlSeconds: number,
     currentData?: CachedData<T>,
     shouldCache?: (data: T) => boolean,
-    l2Options?: { swrSeconds?: number; staleIfErrorSeconds?: number; useDistributedCache?: boolean }
+    l2Options?: {
+        swrSeconds?: number;
+        staleIfErrorSeconds?: number;
+        useDistributedCache?: boolean;
+        awaitL2Write?: boolean
+    }
 ) {
     const now = Date.now();
     const state = revalidateState.get(key) || {nextAllowedAt: 0, failureCount: 0};
@@ -361,7 +458,11 @@ function triggerBackgroundRevalidate<T>(
         currentData,
         l2Options?.staleIfErrorSeconds ?? DEFAULT_STALE_IF_ERROR_SECONDS,
         shouldCache,
-        {swrSeconds: l2Options?.swrSeconds, useDistributedCache: l2Options?.useDistributedCache}
+        {
+            swrSeconds: l2Options?.swrSeconds,
+            useDistributedCache: l2Options?.useDistributedCache,
+            awaitL2Write: l2Options?.awaitL2Write,
+        }
     )
         .then(() => {
             state.failureCount = 0;

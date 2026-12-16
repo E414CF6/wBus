@@ -6,7 +6,11 @@ import {
     type RawBusLocation,
     warmRouteWindowResources,
 } from "@entities/bus/server";
-import {LIVE_BUS_CACHE_CONTROL_HEADER, LIVE_BUS_CACHE_OPTIONS} from "../busRouteConfig";
+import {
+    LIVE_BUS_CACHE_CONTROL_HEADER,
+    LIVE_BUS_CACHE_OPTIONS,
+    OUT_OF_SERVICE_CACHE_CONTROL_HEADER,
+} from "../busRouteConfig";
 
 // Always treat this route as dynamic to avoid prepended 404s on deploy
 export const dynamic = "force-dynamic";
@@ -30,9 +34,17 @@ export const GET = createApiHandler<RawBusLocation[]>({
         const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return getAdaptiveTtlSeconds(id, 8, 15, cityCode);
     },
-    resolveMeta: (id, ctx) => {
+    resolveMeta: (id, ctx, result) => {
+        if (result.data && result.data.length > 0) {
+            return {inService: true};
+        }
         const cityCode = ApiValidators.resolveCityCode(ctx.searchParams.get("cityCode"));
         return getClientPollHint([id], cityCode);
+    },
+    resolveCacheControl: (result) => {
+        if (result.meta?.degraded) return "no-store";
+        if (result.meta?.inService === false) return OUT_OF_SERVICE_CACHE_CONTROL_HEADER;
+        return LIVE_BUS_CACHE_CONTROL_HEADER;
     },
     cacheOptions: LIVE_BUS_CACHE_OPTIONS,
     errorMessage: "Failed to fetch bus data",

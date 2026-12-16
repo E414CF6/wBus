@@ -5,6 +5,7 @@ import type {Coordinate, GeoPolyline} from "@entities/route/types";
 
 import {CacheManager} from "@shared/cache/CacheManager";
 import {STORAGE_KEYS} from "@shared/config/env";
+import {mapWithConcurrencyLimit} from "@shared/utils/concurrency";
 import {getApproxDistanceMeters, isFiniteNumber, snapPointToPolyline} from "@shared/utils/geo";
 import {findTurningDirection, smoothPolylineSpline} from "./polylineChunker";
 
@@ -294,11 +295,17 @@ export async function fetchRoutePolylines(
     routeIds: string[],
     cityCode?: string
 ): Promise<Map<string, PolylineData>> {
-    const results = await Promise.all(
-        routeIds.map(async (id) => ({id, data: await fetchRoutePolyline(id, cityCode)}))
+    const settled = await mapWithConcurrencyLimit(
+        routeIds,
+        async (id) => ({id, data: await fetchRoutePolyline(id, cityCode)}),
+        {concurrency: 4, staggerMs: 10}
     );
     const map = new Map<string, PolylineData>();
-    for (const {id, data} of results) map.set(id, data);
+    for (const res of settled) {
+        if (res.status === "fulfilled") {
+            map.set(res.value.id, res.value.data);
+        }
+    }
     return map;
 }
 

@@ -8,11 +8,15 @@ import {
     warmRouteWindowResources,
 } from "@entities/bus/server";
 import {filterRouteIdsByCity} from "@entities/city";
-import {type CacheMeta, getCachedOrFetch} from "@shared/cache/server";
+import {type CacheMeta, getCachedOrFetch, warmL1BatchFromDistributedCache} from "@shared/cache/server";
 import {mapWithConcurrencyLimit} from "@shared/utils/concurrency";
 
 import {ApiValidators} from "@shared/api";
-import {LIVE_BUS_CACHE_CONTROL_HEADER, LIVE_BUS_CACHE_OPTIONS} from "./busRouteConfig";
+import {
+    LIVE_BUS_CACHE_CONTROL_HEADER,
+    LIVE_BUS_CACHE_OPTIONS,
+    OUT_OF_SERVICE_CACHE_CONTROL_HEADER,
+} from "./busRouteConfig";
 
 export const dynamic = "force-dynamic";
 
@@ -125,11 +129,29 @@ export async function GET(request: NextRequest) {
 
         await warmRouteWindowResources(cityCode);
 
+        const batchItems = routeIds.map((routeId) => ({
+            routeId,
+            key: `bus:${cityCode}:${routeId}`,
+            ttlSeconds: getAdaptiveTtlSeconds(routeId, 8, 15, cityCode),
+        }));
+        const warmResult = typeof warmL1BatchFromDistributedCache === "function"
+            ? await warmL1BatchFromDistributedCache<RawBusLocation[]>(
+                batchItems.map((item) => ({
+                    key: item.key,
+                    ttlSeconds: item.ttlSeconds,
+                    staleWhileRevalidateSeconds: LIVE_BUS_CACHE_OPTIONS.staleWhileRevalidateSeconds,
+                })),
+                LIVE_BUS_CACHE_OPTIONS.l2TimeoutMs
+            )
+            : null;
+
         let hasDegraded = false;
-        const settled = await mapWithConcurrencyLimit(routeIds, async (routeId) => {
-            const ttl = getAdaptiveTtlSeconds(routeId, 8, 15, cityCode);
-            const res = await getCachedOrFetch<RawBusLocation[]>(`bus:${cityCode}:${routeId}`, () => fetchBusLocations(routeId, {cityCode}), {
-                ttlSeconds: ttl, ...LIVE_BUS_CACHE_OPTIONS,
+        const settled = await mapWithConcurrencyLimit(batchItems, async ({routeId, key, ttlSeconds}) => {
+            const res = await getCachedOrFetch<RawBusLocation[]>(key, () => fetchBusLocations(routeId, {cityCode}), {
+                ttlSeconds,
+                ...LIVE_BUS_CACHE_OPTIONS,
+                ...(warmResult?.checkedL2Keys.has(key) ? {skipL2Lookup: true} : {}),
+                ...(warmResult?.staleL2Fallbacks.has(key) ? {staleFallback: warmResult.staleL2Fallbacks.get(key)} : {}),
             });
             if (res.meta?.degraded) {
                 hasDegraded = true;
@@ -154,8 +176,13 @@ export async function GET(request: NextRequest) {
         }
 
         const pollHint = allBuses.length > 0 ? {inService: true} : getClientPollHint(routeIds, cityCode);
+        const cacheControlHeader = hasDegraded
+            ? "no-store"
+            : pollHint.inService === false
+                ? OUT_OF_SERVICE_CACHE_CONTROL_HEADER
+                : LIVE_BUS_CACHE_CONTROL_HEADER;
         const headers: Record<string, string> = {
-            "Cache-Control": hasDegraded ? "no-store" : LIVE_BUS_CACHE_CONTROL_HEADER,
+            "Cache-Control": cacheControlHeader,
             "X-Batch-Routes-Count": String(routeIds.length),
         };
         if (hasDegraded) {

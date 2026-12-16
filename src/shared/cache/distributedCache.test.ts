@@ -1,6 +1,11 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {distributedCache, resetDistributedCacheClientForTest} from "./distributedCache";
-import {getCachedOrFetch, invalidateCacheByPrefix, invalidateCacheByPrefixAsync} from "./client";
+import {
+    getCachedOrFetch,
+    invalidateCacheByPrefix,
+    invalidateCacheByPrefixAsync,
+    warmL1BatchFromDistributedCache,
+} from "./client";
 
 describe("distributedCache & L1/L2 integration", () => {
     afterEach(() => {
@@ -130,6 +135,54 @@ describe("distributedCache & L1/L2 integration", () => {
         const freshResult = await getCachedOrFetch("dist-test:race:1", freshFetcher, {ttlSeconds: 60});
         expect(freshResult.data).toEqual(["fresh-after-invalidation"]);
         expect(freshFetcher).toHaveBeenCalledTimes(1);
+        setSpy.mockRestore();
+    });
+
+    it("pre-warms L1 via single MGET and skips duplicate single-key L2 GET on batch miss", async () => {
+        const statusSpy = vi.spyOn(distributedCache, "getStatus").mockReturnValue({
+            configured: true,
+            backend: "upstash"
+        });
+        const now = Date.now();
+        const mgetSpy = vi.spyOn(distributedCache, "mget").mockResolvedValueOnce([
+            {data: ["bus-a"], timestamp: now, meta: {status: "miss", layer: "origin", ageMs: 0}},
+            null,
+        ]);
+        const singleGetSpy = vi.spyOn(distributedCache, "get");
+        const setSpy = vi.spyOn(distributedCache, "set").mockResolvedValue(true);
+
+        const warm = await warmL1BatchFromDistributedCache<string[]>([
+            {key: "dist-test:batch:a", ttlSeconds: 30, staleWhileRevalidateSeconds: 10},
+            {key: "dist-test:batch:b", ttlSeconds: 30, staleWhileRevalidateSeconds: 10},
+        ]);
+
+        expect(mgetSpy).toHaveBeenCalledTimes(1);
+        expect(warm.checkedL2Keys.has("dist-test:batch:a")).toBe(true);
+        expect(warm.checkedL2Keys.has("dist-test:batch:b")).toBe(true);
+
+        const fetcherA = vi.fn().mockResolvedValue(["should-not-run"]);
+        const fetcherB = vi.fn().mockResolvedValue(["bus-b-origin"]);
+
+        const resA = await getCachedOrFetch("dist-test:batch:a", fetcherA, {
+            ttlSeconds: 30,
+            useDistributedCache: true,
+            skipL2Lookup: warm.checkedL2Keys.has("dist-test:batch:a"),
+        });
+        const resB = await getCachedOrFetch("dist-test:batch:b", fetcherB, {
+            ttlSeconds: 30,
+            useDistributedCache: true,
+            skipL2Lookup: warm.checkedL2Keys.has("dist-test:batch:b"),
+        });
+
+        expect(resA.data).toEqual(["bus-a"]);
+        expect(fetcherA).not.toHaveBeenCalled();
+        expect(resB.data).toEqual(["bus-b-origin"]);
+        expect(fetcherB).toHaveBeenCalledTimes(1);
+        expect(singleGetSpy).not.toHaveBeenCalled();
+
+        statusSpy.mockRestore();
+        mgetSpy.mockRestore();
+        singleGetSpy.mockRestore();
         setSpy.mockRestore();
     });
 });

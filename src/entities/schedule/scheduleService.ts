@@ -15,6 +15,8 @@ import {type ScrapeDatasetResult, scrapeWonjuBusDataset, scrapeWonjuItsYonsei} f
 
 export const SCHEDULE_CACHE_TAG = "schedule";
 const SCHEDULE_REDIS_KEY = "schedule:wonju";
+const SCHEDULE_WINDOWS_REDIS_KEY = "schedule:wonju:windows";
+const SCHEDULE_WINDOWS_ARTIFACT_KEY = "schedule-windows.json";
 const SCHEDULE_CRON_STATUS_KEY = "cron:status:schedule";
 const SCHEDULE_REFRESH_LOCK_KEY = "lock:schedule:refresh";
 const SCHEDULE_COOLDOWN_KEY = "cooldown:schedule:refresh";
@@ -173,6 +175,53 @@ export function reconcileScrapedDataset(
     };
 }
 
+export function buildScheduleWindowsSummary(data: RouteDataset) {
+    return {
+        updatedAt: data.updatedAt,
+        routes: data.routes.map((r) => ({
+            routeNo: r.routeNo,
+            firstBus: r.firstBus,
+            lastBus: r.lastBus,
+            dayType: r.dayType,
+        })),
+    };
+}
+
+export function projectScheduleDataset(
+    data: RouteDataset,
+    options?: { view?: "summary" | "full"; routeNo?: string }
+): RouteDataset {
+    const routeNo = options?.routeNo?.trim();
+    if (routeNo) {
+        const filtered = data.routes.filter((r) => r.routeNo === routeNo || r.rawNo === routeNo);
+        return {
+            ...data,
+            routes: options?.view === "summary" ? filtered.map((r) => ({...r, timetable: []})) : filtered,
+        };
+    }
+
+    if (options?.view === "summary") {
+        return {
+            ...data,
+            routes: data.routes.map((r) => ({...r, timetable: []})),
+        };
+    }
+
+    return data;
+}
+
+function isValidTrustedDataset(raw: unknown): raw is RouteDataset {
+    if (!raw || typeof raw !== "object") return false;
+    const obj = raw as Partial<RouteDataset>;
+    if (!Array.isArray(obj.routes) || obj.routes.length === 0) return false;
+    for (const r of obj.routes) {
+        if (!r || typeof r !== "object" || typeof r.routeNo !== "string" || !r.routeNo || !Array.isArray(r.timetable)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 export async function saveCache(data: RouteDataset): Promise<void> {
     const meta = getCacheMetadata(data);
 
@@ -182,10 +231,13 @@ export async function saveCache(data: RouteDataset): Promise<void> {
     };
     invalidateRouteWindowScheduleCache();
 
-    // 2. Persist to /tmp, Vercel Blob (minified), and L2 Redis
+    // 2. Persist full dataset + compact operating-window summary to /tmp, Vercel Blob, and L2 Redis
+    const windowsSummary = buildScheduleWindowsSummary(data);
     await Promise.all([
         artifactStore.putJson("schedule.json", data, {pretty: false}),
+        artifactStore.putJson(SCHEDULE_WINDOWS_ARTIFACT_KEY, windowsSummary, {pretty: false}),
         distributedCache.set(SCHEDULE_REDIS_KEY, data, 24 * 60 * 60).catch(() => false),
+        distributedCache.set(SCHEDULE_WINDOWS_REDIS_KEY, windowsSummary, 7 * 24 * 60 * 60).catch(() => false),
     ]);
 }
 
@@ -216,6 +268,10 @@ async function fetchScheduleDataset(): Promise<{ data: RouteDataset; meta: Cache
 
     for (const raw of [redisResult, artifactResult?.data]) {
         if (!raw) continue;
+        if (isValidTrustedDataset(raw)) {
+            candidates.push(raw);
+            continue;
+        }
         const validated = RouteDatasetSchema.safeParse(raw);
         if (validated.success && validated.data.routes.length > 0) {
             candidates.push(validated.data as RouteDataset);

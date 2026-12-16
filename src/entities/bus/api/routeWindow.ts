@@ -67,18 +67,22 @@ export function extractRouteNumber(routeIdOrNo: string): string {
     return withoutDayType;
 }
 
+const syncedCityMapState = new Map<string, { count: number; syncedAt: number }>();
+const MAP_RESYNC_INTERVAL_MS = 12 * 60 * 60 * 1000;
+
 /**
  * Register an authoritative routeId -> routeNo mapping (e.g. from TAGO getRouteNoList or live telemetry)
  * so routes with opaque serial IDs like WJB251000068 resolve to their actual timetable/schedule row.
+ * Returns true if the in-memory mapping changed.
  */
-export function registerRouteIdMapping(cityCode: string, routeId: string, routeNo: string): void {
+export function registerRouteIdMapping(cityCode: string, routeId: string, routeNo: string): boolean {
     const normalizedCity = cityCode || "32020";
     const cleanId = String(routeId || "").trim();
     const cleanNo = extractRouteNumber(String(routeNo || "").trim());
-    if (!cleanId || !cleanNo || cleanNo === cleanId) return;
+    if (!cleanId || !cleanNo || cleanNo === cleanId) return false;
 
     const mapKey = `${normalizedCity}:${cleanId}`;
-    if (routeIdToNumberMap.get(mapKey) === cleanNo) return;
+    if (routeIdToNumberMap.get(mapKey) === cleanNo) return false;
 
     routeIdToNumberMap.set(mapKey, cleanNo);
     unresolvedRouteIds.delete(mapKey);
@@ -87,28 +91,61 @@ export function registerRouteIdMapping(cityCode: string, routeId: string, routeN
     for (const bucket of ["weekday", "weekend"]) {
         windowCache.delete(`${normalizedCity}:${cleanId}:${bucket}`);
     }
+    return true;
 }
 
 /**
  * Bulk-register routeId -> routeNo mappings from a city route directory.
+ * Only writes to Redis when mappings actually changed or the periodic resync interval elapsed.
  */
 export function registerCityRoutesMapping(
     cityCode: string,
     routes: Array<{ routeid: string; routeno: string | number }>
 ): void {
     const normalizedCity = cityCode || "32020";
+    let anyChanged = false;
+    let validCount = 0;
+
+    for (const r of routes) {
+        if (r?.routeid && r?.routeno !== undefined && r?.routeno !== null) {
+            const cleanId = String(r.routeid).trim();
+            const cleanNo = extractRouteNumber(String(r.routeno).trim());
+            if (cleanId && cleanNo && cleanNo !== cleanId) {
+                validCount++;
+            }
+            if (registerRouteIdMapping(normalizedCity, cleanId, cleanNo)) {
+                anyChanged = true;
+            }
+        }
+    }
+
+    if (validCount === 0) return;
+
+    const now = Date.now();
+    const prevSync = syncedCityMapState.get(normalizedCity);
+    const needsRedisSync =
+        anyChanged ||
+        !prevSync ||
+        prevSync.count !== validCount ||
+        now - prevSync.syncedAt >= MAP_RESYNC_INTERVAL_MS;
+
+    if (!needsRedisSync) {
+        return;
+    }
+
     const mapping: Record<string, string> = {};
     for (const r of routes) {
         if (r?.routeid && r?.routeno !== undefined && r?.routeno !== null) {
             const cleanId = String(r.routeid).trim();
             const cleanNo = extractRouteNumber(String(r.routeno).trim());
-            registerRouteIdMapping(normalizedCity, cleanId, cleanNo);
             if (cleanId && cleanNo && cleanNo !== cleanId) {
                 mapping[cleanId] = cleanNo;
             }
         }
     }
+
     if (Object.keys(mapping).length > 0) {
+        syncedCityMapState.set(normalizedCity, {count: validCount, syncedAt: now});
         trackBackgroundPromise(distributedCache.set(`route-id-map:${normalizedCity}`, mapping, 7 * 86400));
     }
 }
@@ -130,26 +167,40 @@ export async function warmRouteWindowResources(cityCode: string = "32020"): Prom
 
     const promise = (async () => {
         try {
-            const [mapFromRedis, scheduleStored] = await Promise.all([
+            type ScheduleWindowsData = {
+                updatedAt?: string;
+                routes: Array<{ routeNo: string; firstBus: string; lastBus: string; dayType?: string }>;
+            };
+
+            const [mapFromRedis, windowsFromRedis, windowsArtifact] = await Promise.all([
                 distributedCache.get<Record<string, string>>(`route-id-map:${normalizedCity}`, 350),
-                artifactStore.getJson<{
-                    updatedAt?: string;
-                    routes: Array<{ routeNo: string; firstBus: string; lastBus: string; dayType?: string }>;
-                }>("schedule.json"),
+                distributedCache.get<ScheduleWindowsData>("schedule:wonju:windows", 350),
+                artifactStore.getJson<ScheduleWindowsData>("schedule-windows.json"),
             ]);
 
             if (mapFromRedis && typeof mapFromRedis === "object") {
+                let importedCount = 0;
                 for (const [rid, rno] of Object.entries(mapFromRedis)) {
                     if (rid && rno) {
                         registerRouteIdMapping(normalizedCity, rid, rno);
+                        importedCount++;
                     }
+                }
+                if (importedCount > 0) {
+                    syncedCityMapState.set(normalizedCity, {count: importedCount, syncedAt: Date.now()});
                 }
             }
 
-            if (scheduleStored?.data?.routes?.length) {
-                const incomingUpdatedAt = scheduleStored.data.updatedAt ?? null;
+            const scheduleStoredData =
+                (windowsFromRedis?.routes?.length ? windowsFromRedis : null) ??
+                (windowsArtifact?.data?.routes?.length ? windowsArtifact.data : null) ??
+                (await artifactStore.getJson<ScheduleWindowsData>("schedule.json"))?.data ??
+                null;
+
+            if (scheduleStoredData?.routes?.length) {
+                const incomingUpdatedAt = scheduleStoredData.updatedAt ?? null;
                 if (!cachedScheduleJson || (incomingUpdatedAt && incomingUpdatedAt !== loadedScheduleUpdatedAt)) {
-                    cachedScheduleJson = scheduleStored.data;
+                    cachedScheduleJson = scheduleStoredData;
                     loadedScheduleUpdatedAt = incomingUpdatedAt;
                     windowCache.clear();
                 }

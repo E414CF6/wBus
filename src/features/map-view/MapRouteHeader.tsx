@@ -64,7 +64,10 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
     const {favoriteStops} = useFavoriteStops(currentCity.code);
     const {bookmarks} = useRouteBookmarks(currentCity.code);
     const {recentRoutes} = useRecentRoutes(currentCity.code);
-    const {routes: scheduleRoutes} = useSchedule(hasDetailedTimetable);
+    const runningCount = runningBuses.length;
+    const shouldFetchRouteSchedule =
+        hasDetailedTimetable && hasFetched && runningCount === 0 && Boolean(selectedRoute);
+    const {routes: scheduleRoutes} = useSchedule(shouldFetchRouteSchedule, {routeNo: selectedRoute});
 
     // Fetch variations for current route (e.g. 30 has basic, via-Sangji, etc.)
     const {variations} = useRouteVariations(selectedRoute, enabled && Boolean(selectedRoute), currentCity.code);
@@ -94,7 +97,6 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [selectedRoute, currentCity.code, allRoutes.length]
     );
-    const runningCount = runningBuses.length;
 
     // Running buses count per variation
     const busesPerVariation = useMemo(() => {

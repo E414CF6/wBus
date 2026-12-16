@@ -611,24 +611,49 @@ export function mergeStructuredBlocksIntoMarkdown(
 
 /**
  * Extracts summary badge counts directly from Markdown fenced directives (zero extra DB storage).
+ * Scans only ```routes / ```shuttle / ```stops fenced blocks to avoid full Markdown AST & inline parsing.
  */
 export function extractWikiStructuredCounts(markdown: string): {
     hasShuttle: boolean;
     linkedRouteCount: number;
     boardingStopCount: number;
 } {
-    const parsed = parseWikiMarkdown(markdown);
+    if (!markdown || !markdown.includes("```")) {
+        return {hasShuttle: false, linkedRouteCount: 0, boardingStopCount: 0};
+    }
+
+    const normalized = markdown.replace(/\r\n/g, "\n");
+    const lines = normalized.split("\n");
     let hasShuttle = false;
     let linkedRouteCount = 0;
     let boardingStopCount = 0;
 
-    for (const block of parsed.blocks) {
-        if (block.type === "routes") {
-            linkedRouteCount += block.routes.length;
-        } else if (block.type === "shuttle" && block.shuttle.enabled) {
-            hasShuttle = true;
-        } else if (block.type === "stops") {
-            boardingStopCount += block.stops.length;
+    let i = 0;
+    while (i < lines.length) {
+        const trimmed = lines[i].trim();
+        if (!trimmed.startsWith("```")) {
+            i++;
+            continue;
+        }
+
+        const langLower = trimmed.slice(3).trim().toLowerCase();
+        const codeLines: string[] = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith("```")) {
+            codeLines.push(lines[i]);
+            i++;
+        }
+        if (i < lines.length) i++;
+
+        if (langLower === "routes") {
+            linkedRouteCount += parseRoutesBlock(codeLines.join("\n")).length;
+        } else if (langLower === "shuttle") {
+            const shuttle = parseShuttleBlock(codeLines.join("\n"));
+            if (shuttle?.enabled) {
+                hasShuttle = true;
+            }
+        } else if (langLower === "stops") {
+            boardingStopCount += parseStopsBlock(codeLines.join("\n")).length;
         }
     }
 

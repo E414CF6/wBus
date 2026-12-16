@@ -732,6 +732,23 @@ describe("wikiStore Postgres + Delta integration", () => {
         expect(slugs).toEqual(["연세대학교 미래캠퍼스", "단계동 정류장 핀"]);
         expect(slugs).not.toContain("좌표없는 가이드");
         expect(pinsList.pages[0].linkedRouteCount).toBe(1);
+        expect(pinsList.recentChanges).toEqual([]);
+
+        // Cached pinsOnly(limit=100) serves from Redis index and invalidates on edits
+        const cachedPins = await listWikiPages({pinsOnly: true, limit: 100});
+        expect(cachedPins.pages).toHaveLength(2);
+        expect(memCache.has("wiki:index:pins:v1")).toBe(true);
+
+        await updateWikiPinMeta({
+            slug: "단계동 정류장 핀",
+            baseVersion: 1,
+            pinColor: "amber",
+            editor: {nickname: "핀편집", editorId: "ed-pin-2"},
+        });
+        expect(memCache.has("wiki:index:pins:v1")).toBe(false);
+
+        const refreshedPins = await listWikiPages({pinsOnly: true, limit: 100});
+        expect(refreshedPins.pages.find((p) => p.slug === "단계동 정류장 핀")?.pinColor).toBe("amber");
 
         const yonsei = await getWikiPage("연세대학교 미래캠퍼스");
         expect(yonsei?.lastEditor.nickname).toBe("wBus");

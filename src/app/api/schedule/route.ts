@@ -1,4 +1,4 @@
-import {getOrFetchSchedule} from "@entities/schedule/server";
+import {getOrFetchSchedule, projectScheduleDataset} from "@entities/schedule/server";
 import {type NextRequest, NextResponse} from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -6,12 +6,21 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
     const startTime = Date.now();
     try {
-        const {data, meta} = await getOrFetchSchedule(false);
+        const {searchParams} = request.nextUrl;
+        const viewParam = searchParams.get("view") === "summary" ? "summary" : "full";
+        const routeNoParam = searchParams.get("routeNo")?.trim() || undefined;
 
-        // Generate strong ETag based on updatedAt timestamp and route count
-        const etag = `W/"wbus-sched-${meta.updatedAt ? new Date(meta.updatedAt).getTime() : "latest"}-${data.routes?.length || 0}"`;
+        const {data: fullData, meta} = await getOrFetchSchedule(false);
+        const data = projectScheduleDataset(fullData, {
+            view: viewParam,
+            routeNo: routeNoParam,
+        });
 
-        const cacheControlHeader = "public, max-age=60, stale-while-revalidate=300, must-revalidate";
+        // Generate strong ETag scoped by updatedAt, route count, view mode, and optional route filter
+        const scopeKey = `${viewParam}:${routeNoParam ?? "all"}`;
+        const etag = `W/"wbus-sched-${meta.updatedAt ? new Date(meta.updatedAt).getTime() : "latest"}-${fullData.routes?.length || 0}-${scopeKey}"`;
+
+        const cacheControlHeader = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
 
         // Conditional GET validation
         const ifNoneMatch = request.headers.get("if-none-match");

@@ -1,6 +1,7 @@
 import {type NextRequest, NextResponse} from "next/server";
 import {getCachedCityRoutes} from "@entities/bus/server";
 import {filterRoutesByCity} from "@entities/city";
+import type {RawCityRoute} from "@shared/types/transit";
 import {ApiValidators} from "@shared/api";
 import {invalidateCacheByPrefix} from "@shared/cache/server";
 
@@ -8,6 +9,26 @@ export const dynamic = "force-dynamic";
 
 const CACHE_CONTROL_HEADER =
     "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800, stale-if-error=604800";
+
+const routeNumbersCache = new WeakMap<RawCityRoute[], Record<string, string[]>>();
+
+function getOrBuildRouteNumbersMap(routes: RawCityRoute[]): Record<string, string[]> {
+    const cached = routeNumbersCache.get(routes);
+    if (cached) return cached;
+
+    const routeNumbersMap: Record<string, string[]> = {};
+    for (const item of routes) {
+        const rNo = String(item.routeno);
+        if (!routeNumbersMap[rNo]) {
+            routeNumbersMap[rNo] = [];
+        }
+        if (!routeNumbersMap[rNo].includes(item.routeid)) {
+            routeNumbersMap[rNo].push(item.routeid);
+        }
+    }
+    routeNumbersCache.set(routes, routeNumbersMap);
+    return routeNumbersMap;
+}
 
 /**
  * GET /api/routes?cityCode=...&routeNo=...
@@ -29,28 +50,17 @@ export async function GET(request: NextRequest) {
     }
 
     if (forceRefresh) {
-        invalidateCacheByPrefix(`routes:${cityCode}`);
+        invalidateCacheByPrefix([`routes:${cityCode}`, `routes-map:${cityCode}`]);
     }
 
     try {
         const result = await getCachedCityRoutes(cityCode, routeNo);
         if (!result.data || result.data.length === 0) {
-            invalidateCacheByPrefix(`routes:${cityCode}`);
+            invalidateCacheByPrefix([`routes:${cityCode}`, `routes-map:${cityCode}`]);
         }
 
         const routes = filterRoutesByCity(cityCode, result.data || []);
-
-        // Group into route_numbers mapping { [routeNo]: [routeId1, routeId2, ...] }
-        const routeNumbersMap: Record<string, string[]> = {};
-        for (const item of routes) {
-            const rNo = String(item.routeno);
-            if (!routeNumbersMap[rNo]) {
-                routeNumbersMap[rNo] = [];
-            }
-            if (!routeNumbersMap[rNo].includes(item.routeid)) {
-                routeNumbersMap[rNo].push(item.routeid);
-            }
-        }
+        const routeNumbersMap = getOrBuildRouteNumbersMap(routes);
 
         const shouldSkipCdnCache = routes.length === 0 || Boolean(result.meta?.degraded);
 
