@@ -45,15 +45,15 @@ const YonseiTimetableWidget = dynamic(() => import("@widgets/YonseiTimetableWidg
 });
 
 function LiveBusHeaderContainer({
-    activeRoute,
-    allRoutes,
-    currentCityCode,
-    selectedVariantId,
-    onSelectRoute,
-    onSelectVariant,
-    onOpenScheduleModal,
-    enabled,
-}: {
+                                    activeRoute,
+                                    allRoutes,
+                                    currentCityCode,
+                                    selectedVariantId,
+                                    onSelectRoute,
+                                    onSelectVariant,
+                                    onOpenScheduleModal,
+                                    enabled,
+                                }: {
     activeRoute: string;
     allRoutes: string[];
     currentCityCode: string;
@@ -83,19 +83,19 @@ function LiveBusHeaderContainer({
 }
 
 function LiveBusBottomNavContainer({
-    activeRoute,
-    allRoutes,
-    currentCityCode,
-    selectedVariantId,
-    onSelectRoute,
-    onSelectVariant,
-    onOpenWikiPinList,
-    onCancelAddWikiPin,
-    isPinPlacementMode,
-    isYonseiPage,
-    onSwitchToMap,
-    enabled,
-}: {
+                                       activeRoute,
+                                       allRoutes,
+                                       currentCityCode,
+                                       selectedVariantId,
+                                       onSelectRoute,
+                                       onSelectVariant,
+                                       onOpenWikiPinList,
+                                       onCancelAddWikiPin,
+                                       isPinPlacementMode,
+                                       isYonseiPage,
+                                       onSwitchToMap,
+                                       enabled,
+                                   }: {
     activeRoute: string;
     allRoutes: string[];
     currentCityCode: string;
@@ -340,55 +340,55 @@ function AppShellContent() {
                             }}
                             selectedMapPoi={selectedMapPoi}
                         >
-                        <RouteLayer
-                            routeName={activeRoute}
-                            onRouteChange={handleSelectMapRoute}
-                            onOpenScheduleModal={handleOpenSchedule}
-                            enabled={isRouteDataEnabled && !isYonseiPage}
-                            selectedVariantId={selectedVariantId}
-                            cityCode={currentCity.code}
-                            dayMode={dayMode}
-                            isTodayWeekendOrHoliday={isTodayWeekendOrHoliday}
-                            isPinPlacementMode={wikiWorkspace.isPinPlacementMode}
-                        />
-                        <WikiPinMarker
-                            enabled={settings.showWikiPins}
-                            selectedSlug={wikiWorkspace.activeWikiModal?.slug ?? null}
-                            isPinPlacementMode={wikiWorkspace.isPinPlacementMode}
-                            onSelectWikiPin={(slug) => {
-                                setSelectedMapPoi(null);
-                                wikiWorkspace.setPinContextMenu(null);
-                                wikiWorkspace.setActiveWikiModal({slug, mode: "read"});
-                            }}
-                            onPinContextMenu={(page, position) => {
-                                setSelectedMapPoi(null);
-                                wikiWorkspace.setPinContextMenu({page, position});
-                            }}
-                        />
-                        {wikiWorkspace.pendingPinCoords && (
-                            <WikiPinPlacementOverlay
-                                mode={
-                                    wikiWorkspace.movingPinTarget || wikiWorkspace.editingPickTarget
-                                        ? "move"
-                                        : "create"
-                                }
-                                targetTitle={
-                                    wikiWorkspace.movingPinTarget?.title ??
-                                    (wikiWorkspace.editingPickTarget
-                                        ? wikiWorkspace.editingPickTarget.draft.title || wikiWorkspace.editingPickTarget.slug
-                                        : undefined)
-                                }
-                                pinColor={
-                                    wikiWorkspace.movingPinTarget?.pinColor ??
-                                    wikiWorkspace.editingPickTarget?.draft.pinColor
-                                }
-                                isSubmitting={wikiWorkspace.isUpdatingPinMeta}
-                                coords={wikiWorkspace.pendingPinCoords}
-                                onChangeCoords={wikiWorkspace.setPendingPinCoords}
-                                onConfirm={() => void wikiWorkspace.handleConfirmPinLocation()}
-                                onCancel={wikiWorkspace.handleCancelPinPlacement}
+                            <RouteLayer
+                                routeName={activeRoute}
+                                onRouteChange={handleSelectMapRoute}
+                                onOpenScheduleModal={handleOpenSchedule}
+                                enabled={isRouteDataEnabled && !isYonseiPage}
+                                selectedVariantId={selectedVariantId}
+                                cityCode={currentCity.code}
+                                dayMode={dayMode}
+                                isTodayWeekendOrHoliday={isTodayWeekendOrHoliday}
+                                isPinPlacementMode={wikiWorkspace.isPinPlacementMode}
                             />
-                        )}
+                            <WikiPinMarker
+                                enabled={settings.showWikiPins}
+                                selectedSlug={wikiWorkspace.activeWikiModal?.slug ?? null}
+                                isPinPlacementMode={wikiWorkspace.isPinPlacementMode}
+                                onSelectWikiPin={(slug) => {
+                                    setSelectedMapPoi(null);
+                                    wikiWorkspace.setPinContextMenu(null);
+                                    wikiWorkspace.setActiveWikiModal({slug, mode: "read"});
+                                }}
+                                onPinContextMenu={(page, position) => {
+                                    setSelectedMapPoi(null);
+                                    wikiWorkspace.setPinContextMenu({page, position});
+                                }}
+                            />
+                            {wikiWorkspace.pendingPinCoords && (
+                                <WikiPinPlacementOverlay
+                                    mode={
+                                        wikiWorkspace.movingPinTarget || wikiWorkspace.editingPickTarget
+                                            ? "move"
+                                            : "create"
+                                    }
+                                    targetTitle={
+                                        wikiWorkspace.movingPinTarget?.title ??
+                                        (wikiWorkspace.editingPickTarget
+                                            ? wikiWorkspace.editingPickTarget.draft.title || wikiWorkspace.editingPickTarget.slug
+                                            : undefined)
+                                    }
+                                    pinColor={
+                                        wikiWorkspace.movingPinTarget?.pinColor ??
+                                        wikiWorkspace.editingPickTarget?.draft.pinColor
+                                    }
+                                    isSubmitting={wikiWorkspace.isUpdatingPinMeta}
+                                    coords={wikiWorkspace.pendingPinCoords}
+                                    onChangeCoords={wikiWorkspace.setPendingPinCoords}
+                                    onConfirm={() => void wikiWorkspace.handleConfirmPinLocation()}
+                                    onCancel={wikiWorkspace.handleCancelPinPlacement}
+                                />
+                            )}
                         </MapView>
                     </MapErrorBoundary>
                 )}

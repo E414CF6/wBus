@@ -16,7 +16,7 @@ import {
 import {computeWikiDelta, shouldStoreCheckpoint} from "./lib/wikiDelta";
 import {computeWikiDiffStats, hasWikiContentChanged} from "./lib/wikiDiff";
 import {extractWikiStructuredCounts} from "./lib/wikiMarkdown";
-import {DEFAULT_WIKI_PIN_COLOR, isValidWikiSlug, normalizeWikiSlug} from "./schemas";
+import {DEFAULT_WIKI_PIN_COLOR, isValidWikiSlug, normalizeWikiSlug, WikiPageDocumentSchema} from "./schemas";
 import type {
     WikiEditorInfo,
     WikiIndexData,
@@ -28,14 +28,9 @@ import type {
     WikiRevisionMeta,
 } from "./types";
 import {WikiServiceError} from "./wikiErrors";
-import {
-    _resetWikiBootstrapForTests,
-    ensureLegacyMigrated,
-    migrateSingleSlugFromBlob,
-} from "./wikiLegacyMigration";
+import {_resetWikiBootstrapForTests, ensureLegacyMigrated, migrateSingleSlugFromBlob,} from "./wikiLegacyMigration";
 import {enforceWikiRateLimit, hashEditorIp, resolveEditorInfo} from "./wikiRateLimit";
 import {reconstructRevision, rowToDocument, rowToRevisionMeta} from "./wikiRevisionStore";
-import {WikiPageDocumentSchema} from "./schemas";
 
 export {
     _resetWikiBootstrapForTests,

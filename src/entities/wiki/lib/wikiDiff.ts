@@ -30,7 +30,7 @@ export function computeLineDiff(beforeText: string, afterText: string): WikiLine
         suffix < totalA - prefix &&
         suffix < totalB - prefix &&
         a[totalA - 1 - suffix] === b[totalB - 1 - suffix]
-    ) {
+        ) {
         suffix++;
     }
 

@@ -5,9 +5,9 @@ import Link from "next/link";
 import {AlertTriangle, Home, RotateCcw} from "lucide-react";
 
 export default function AppError({
-    error,
-    retry,
-}: {
+                                     error,
+                                     retry,
+                                 }: {
     error: unknown;
     retry: () => void;
 }) {
@@ -21,9 +21,12 @@ export default function AppError({
             : null;
 
     return (
-        <main className="min-h-dvh w-full flex items-center justify-center p-6 bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
-            <div className="max-w-md w-full rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 p-6 sm:p-8 shadow-xl text-center space-y-4">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400">
+        <main
+            className="min-h-dvh w-full flex items-center justify-center p-6 bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
+            <div
+                className="max-w-md w-full rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 p-6 sm:p-8 shadow-xl text-center space-y-4">
+                <div
+                    className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400">
                     <AlertTriangle className="h-6 w-6"/>
                 </div>
                 <div className="space-y-1.5">

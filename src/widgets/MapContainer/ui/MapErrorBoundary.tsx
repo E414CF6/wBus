@@ -25,16 +25,14 @@ export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorB
         console.error("[MapErrorBoundary]", error, info);
     }
 
-    private handleRetry = () => {
-        this.setState({hasError: false});
-    };
-
     render() {
         if (this.state.hasError) {
             return (
                 <div className="absolute inset-0 flex items-center justify-center p-6 bg-slate-100 dark:bg-[#090d16]">
-                    <div className="max-w-sm w-full rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/90 p-6 text-center shadow-lg space-y-3">
-                        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                    <div
+                        className="max-w-sm w-full rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/90 p-6 text-center shadow-lg space-y-3">
+                        <div
+                            className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
                             <AlertTriangle className="h-5 w-5"/>
                         </div>
                         <h2 className="text-base font-black text-slate-900 dark:text-white">
@@ -58,4 +56,8 @@ export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorB
 
         return this.props.children;
     }
+
+    private handleRetry = () => {
+        this.setState({hasError: false});
+    };
 }

@@ -1,11 +1,6 @@
 import {type NextRequest, NextResponse} from "next/server";
 import {WikiEditPayloadSchema} from "@entities/wiki";
-import {
-    deleteWikiPage,
-    getWikiPage,
-    saveWikiPageEdit,
-    setWikiPageProtection,
-} from "@entities/wiki/server";
+import {deleteWikiPage, getWikiPage, saveWikiPageEdit, setWikiPageProtection,} from "@entities/wiki/server";
 import {isWikiAdminAuthorized} from "@shared/api/adminAuth";
 import {UI_TEXT} from "@shared/config/locale";
 import {

@@ -3,9 +3,9 @@
 import {useEffect} from "react";
 
 export default function GlobalError({
-    error,
-    retry,
-}: {
+                                        error,
+                                        retry,
+                                    }: {
     error: unknown;
     retry: () => void;
 }) {

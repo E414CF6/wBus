@@ -214,7 +214,11 @@ function sanitizeElementAttributes(tagName: string, attrs: Array<{ name: string;
     return cleanAttrs;
 }
 
-function serializeParsedNode(node: ParsedHTMLElement | { nodeType: NodeType; rawText?: string; childNodes?: unknown[] }): string {
+function serializeParsedNode(node: ParsedHTMLElement | {
+    nodeType: NodeType;
+    rawText?: string;
+    childNodes?: unknown[]
+}): string {
     if (node.nodeType === NodeType.TEXT_NODE) {
         return escapeHtmlText(decodeBasicHtmlEntities(node.rawText ?? ""));
     }
