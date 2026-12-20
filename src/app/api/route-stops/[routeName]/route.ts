@@ -93,7 +93,7 @@ async function getRouteStopsForCity(routeName: string, cityCode: string): Promis
         return Array.from(stopMap.values());
     } catch (e) {
         console.error(`[getRouteStopsForCity] Failed to fetch stops for city ${cityCode}:`, e);
-        return [];
+        throw e;
     }
 }
 

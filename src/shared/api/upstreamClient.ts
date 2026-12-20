@@ -1,11 +1,13 @@
 /**
  * Shared Upstream HTTP Client
  *
- * Unifies timeout, retry-with-backoff (+ jitter), and Circuit Breaker state tracking
+ * Unifies timeout, retry-with-backoff (+ jitter / Retry-After), and Circuit Breaker state tracking
  * across MOLIT TAGO, Seoul TOPIS/ws.bus.go.kr, and OSRM routing engines.
  */
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
+
+const MAX_RETRY_AFTER_MS = 10_000;
 
 export class SharedCircuitBreaker {
     private state: CircuitState = "CLOSED";
@@ -16,6 +18,7 @@ export class SharedCircuitBreaker {
     private totalRequests = 0;
     private successfulRequests = 0;
     private failedRequests = 0;
+    private halfOpenProbeInFlight = false;
 
     constructor(
         private readonly name: string,
@@ -28,7 +31,13 @@ export class SharedCircuitBreaker {
         if (this.state === "CLOSED") return true;
         if (this.state === "OPEN" && Date.now() >= this.nextAttemptTime) {
             this.state = "HALF_OPEN";
+            this.halfOpenProbeInFlight = true;
             console.warn(`[CircuitBreaker:${this.name}] HALF_OPEN: Testing upstream recovery...`);
+            return true;
+        }
+        // Only allow a single concurrent probe while HALF_OPEN to avoid thundering herd
+        if (this.state === "HALF_OPEN" && !this.halfOpenProbeInFlight) {
+            this.halfOpenProbeInFlight = true;
             return true;
         }
         return false;
@@ -38,6 +47,7 @@ export class SharedCircuitBreaker {
         this.totalRequests += 1;
         this.successfulRequests += 1;
         this.lastSuccessTime = Date.now();
+        this.halfOpenProbeInFlight = false;
         if (this.state !== "CLOSED") {
             console.log(`[CircuitBreaker:${this.name}] CLOSED: Upstream recovered.`);
         }
@@ -50,6 +60,7 @@ export class SharedCircuitBreaker {
         this.failedRequests += 1;
         this.failureCount += 1;
         this.lastFailureTime = Date.now();
+        this.halfOpenProbeInFlight = false;
         if (this.failureCount >= this.threshold || this.state === "HALF_OPEN") {
             this.state = "OPEN";
             this.nextAttemptTime = Date.now() + this.cooldownMs;
@@ -77,6 +88,22 @@ export class SharedCircuitBreaker {
 export function computeBackoffDelayMs(attempt: number, baseDelayMs = 300, maxJitterMs = 120): number {
     const jitter = maxJitterMs > 0 ? Math.floor(Math.random() * maxJitterMs) : 0;
     return baseDelayMs * 2 ** Math.max(0, attempt - 1) + jitter;
+}
+
+export function parseRetryAfterMs(headerValue: string | null, maxMs = MAX_RETRY_AFTER_MS): number | null {
+    if (!headerValue) return null;
+    const trimmed = headerValue.trim();
+    if (!trimmed) return null;
+    const seconds = Number(trimmed);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+        return Math.min(maxMs, Math.round(seconds * 1000));
+    }
+    const targetMs = Date.parse(trimmed);
+    if (Number.isFinite(targetMs)) {
+        const delta = targetMs - Date.now();
+        return delta > 0 ? Math.min(maxMs, delta) : 0;
+    }
+    return null;
 }
 
 export interface UpstreamRetryOptions {
@@ -125,26 +152,24 @@ export async function fetchWithRetry(
             }
 
             if (isRetryable(res.status) && attempt < maxAttempts) {
-                const jitter = Math.floor(Math.random() * 120);
-                const delayMs = baseDelayMs * 2 ** (attempt - 1) + jitter;
+                const retryAfterMs =
+                    res.status === 429 || res.status === 503
+                        ? parseRetryAfterMs(res.headers.get("retry-after"))
+                        : null;
+                const delayMs = retryAfterMs ?? computeBackoffDelayMs(attempt, baseDelayMs);
+                await res.body?.cancel().catch(() => undefined);
                 await new Promise((resolve) => setTimeout(resolve, delayMs));
                 continue;
             }
 
-            if (res.status >= 500 || res.status === 429) {
+            if (res.status >= 500 || res.status === 429 || res.status === 408) {
                 breaker?.recordFailure();
             }
             return res;
         } catch (err) {
             lastError = err;
-            const isAbort = err instanceof DOMException && err.name === "AbortError";
-            if (isAbort && attempt >= maxAttempts) {
-                breaker?.recordFailure();
-                throw err;
-            }
             if (attempt < maxAttempts) {
-                const jitter = Math.floor(Math.random() * 120);
-                const delayMs = baseDelayMs * 2 ** (attempt - 1) + jitter;
+                const delayMs = computeBackoffDelayMs(attempt, baseDelayMs);
                 await new Promise((resolve) => setTimeout(resolve, delayMs));
                 continue;
             }

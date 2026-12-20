@@ -27,11 +27,28 @@ function getBlobAccessMode(): "public" | "private" {
     return process.env.BLOB_ACCESS === "public" ? "public" : "private";
 }
 
-function resolveFsCandidates(relativeKey: string): string[] {
-    const clean = relativeKey.replace(/^\/+/, "");
+function sanitizeArtifactKey(relativeKey: string): string {
+    const clean = relativeKey.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!clean || clean.includes("\0") || clean.split("/").some((segment) => segment === ".." || segment === "")) {
+        throw new Error(`Invalid artifact key: ${relativeKey}`);
+    }
+    return clean;
+}
+
+function resolveSafePath(baseDir: string, cleanKey: string): string {
+    const resolvedBase = path.resolve(baseDir);
+    const resolvedTarget = path.resolve(resolvedBase, cleanKey);
+    if (!resolvedTarget.startsWith(`${resolvedBase}${path.sep}`)) {
+        throw new Error(`Artifact key escapes base directory: ${cleanKey}`);
+    }
+    return resolvedTarget;
+}
+
+function resolveFsCandidates(relativeKey: string): [string, string] {
+    const clean = sanitizeArtifactKey(relativeKey);
     return [
-        path.join("/tmp", clean),
-        path.join(process.cwd(), "public", clean),
+        resolveSafePath("/tmp", clean),
+        resolveSafePath(path.join(process.cwd(), "public"), clean),
     ];
 }
 
@@ -84,7 +101,7 @@ async function executeGetJson<T>(
     const tmpMaxAgeMs = options?.tmpMaxAgeMs ?? DEFAULT_TMP_MAX_AGE_MS;
 
     // 1. Check ephemeral /tmp container cache first (bounded by tmpMaxAgeMs when Blob is active)
-    const tmpPath = path.join("/tmp", cleanKey);
+    const tmpPath = resolveSafePath("/tmp", cleanKey);
     let staleTmpData: T | null = null;
     if (!options?.bypassTmp) {
         const tmpRes = await readJsonFromTmp(tmpPath, blobConfigured, tmpMaxAgeMs);
@@ -119,7 +136,7 @@ async function executeGetJson<T>(
     }
 
     // 3. Check bundled public/ filesystem asset
-    const publicPath = path.join(process.cwd(), "public", cleanKey);
+    const publicPath = resolveSafePath(path.join(process.cwd(), "public"), cleanKey);
     const publicData = await readJsonFileAsync<T>(publicPath);
     if (publicData !== null) {
         return {data: publicData, source: "public"};
@@ -163,7 +180,7 @@ export const artifactStore = {
         relativeKey: string,
         options?: ArtifactGetOptions
     ): Promise<{ data: T; source: "tmp" | "public" | "blob" } | null> {
-        const cleanKey = relativeKey.replace(/^\/+/, "");
+        const cleanKey = sanitizeArtifactKey(relativeKey);
         const inflightKey = `${cleanKey}:${options?.bypassTmp ? "1" : "0"}:${options?.tmpMaxAgeMs ?? DEFAULT_TMP_MAX_AGE_MS}`;
 
         const existing = inflightArtifactReads.get(inflightKey);
@@ -183,7 +200,7 @@ export const artifactStore = {
         value: T,
         options?: { pretty?: boolean; skipPublicWrite?: boolean; strict?: boolean }
     ): Promise<void> {
-        const cleanKey = relativeKey.replace(/^\/+/, "");
+        const cleanKey = sanitizeArtifactKey(relativeKey);
         const usePretty = options?.pretty ?? false;
         const serialized = usePretty ? JSON.stringify(value, null, 2) : JSON.stringify(value);
         const [tmpPath, publicPath] = resolveFsCandidates(cleanKey);

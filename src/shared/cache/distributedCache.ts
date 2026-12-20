@@ -213,12 +213,15 @@ export const distributedCache = {
         const client = getRedisClient();
         if (!client) return null;
 
+        const ttl = Math.max(0, Math.ceil(windowSeconds));
+        const script =
+            ttl > 0
+                ? 'local c = redis.call("INCR", KEYS[1]); if c == 1 or redis.call("TTL", KEYS[1]) < 0 then redis.call("EXPIRE", KEYS[1], tonumber(ARGV[1])); end; return c'
+                : 'return redis.call("INCR", KEYS[1])';
+
         try {
-            const count = await client.incr(key);
-            if (count === 1 && windowSeconds > 0) {
-                await client.expire(key, Math.ceil(windowSeconds));
-            }
-            return count;
+            const count = await client.eval<string[], number>(script, [key], ttl > 0 ? [String(ttl)] : []);
+            return typeof count === "number" && Number.isFinite(count) ? count : Number(count);
         } catch (err) {
             console.warn(`[DistributedCache] incrWithWindow failed for '${key}':`, err instanceof Error ? err.message : err);
             return null;
@@ -229,7 +232,10 @@ export const distributedCache = {
         const client = getRedisClient();
         if (!client) return null;
 
-        const token = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        const token =
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
         try {
             const res = await client.set(key, token, {nx: true, ex: Math.max(1, Math.ceil(ttlSeconds))});
             return res === "OK" ? token : null;
@@ -243,11 +249,10 @@ export const distributedCache = {
         const client = getRedisClient();
         if (!client) return;
 
+        const script =
+            'if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) else return 0 end';
         try {
-            const current = await client.get<string>(key);
-            if (current === token) {
-                await client.del(key);
-            }
+            await client.eval(script, [key], [token]);
         } catch {
             // Ignore lock release failure (bounded by TTL)
         }

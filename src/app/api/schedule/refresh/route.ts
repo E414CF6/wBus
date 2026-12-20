@@ -33,8 +33,12 @@ async function handleRefresh(request: NextRequest) {
         }, {headers: NO_STORE_HEADERS});
     } catch (error) {
         console.error("API /api/schedule/refresh error:", error);
+        const message =
+            process.env.NODE_ENV === "development" && error instanceof Error
+                ? error.message
+                : UI_TEXT.API.SCHEDULE_REFRESH_FAILED;
         return NextResponse.json({
-            success: false, error: error instanceof Error ? error.message : UI_TEXT.API.SCHEDULE_REFRESH_FAILED,
+            success: false, error: message,
         }, {status: 500});
     }
 }

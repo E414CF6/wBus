@@ -196,10 +196,6 @@ async function rawFetchPublicApi<T>(path: string, params: Record<string, string>
             }
         } catch (err) {
             lastError = err;
-            if (err instanceof PublicApiError && err.status === 429) {
-                keyManager.markCooldown(keyIndex);
-            }
-
             if (attempt === MAX_RETRY_ATTEMPTS) {
                 circuitBreaker.recordFailure();
                 if (err instanceof PublicApiError) throw err;
@@ -220,7 +216,10 @@ export async function fetchPublicApi<T>(
     params: Record<string, string>,
     options?: { priority?: number }
 ): Promise<T> {
-    const dedupeKey = `${path}:${JSON.stringify(params)}`;
+    const sortedParams = Object.keys(params)
+        .sort()
+        .map((k) => [k, params[k]]);
+    const dedupeKey = `${path}:${JSON.stringify(sortedParams)}`;
     if (pendingInflightRequests.has(dedupeKey)) {
         return pendingInflightRequests.get(dedupeKey) as Promise<T>;
     }

@@ -8,6 +8,13 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const maxDuration = 60;
 
+function parseBoundedInt(raw: string | null, min: number, max: number): number | undefined {
+    if (!raw) return undefined;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return undefined;
+    return Math.min(max, Math.max(min, parsed));
+}
+
 async function handleRefresh(request: NextRequest) {
     const startTime = Date.now();
     try {
@@ -17,14 +24,17 @@ async function handleRefresh(request: NextRequest) {
 
         const searchParams = request.nextUrl.searchParams;
         const routeFilter = searchParams.get("route");
-        const mode = (searchParams.get("mode") as "quick" | "full") || (routeFilter ? "quick" : "full");
+        const rawMode = searchParams.get("mode");
+        const mode: "quick" | "full" =
+            rawMode === "quick" || rawMode === "full"
+                ? rawMode
+                : routeFilter
+                    ? "quick"
+                    : "full";
         const cityCode = searchParams.get("cityCode") || "32020";
-        const maxRoutesParam = searchParams.get("maxRoutes");
-        const maxRoutes = maxRoutesParam ? parseInt(maxRoutesParam, 10) : undefined;
-        const cursorParam = searchParams.get("cursor");
-        const cursor = cursorParam ? parseInt(cursorParam, 10) : undefined;
-        const timeBudgetParam = searchParams.get("timeBudgetMs");
-        const timeBudgetMs = timeBudgetParam ? parseInt(timeBudgetParam, 10) : undefined;
+        const maxRoutes = parseBoundedInt(searchParams.get("maxRoutes"), 1, 500);
+        const cursor = parseBoundedInt(searchParams.get("cursor"), 0, 50_000);
+        const timeBudgetMs = parseBoundedInt(searchParams.get("timeBudgetMs"), 1_000, 55_000);
         const resume = searchParams.get("resume") === "true";
         const force = searchParams.get("force") === "true";
 
@@ -32,10 +42,10 @@ async function handleRefresh(request: NextRequest) {
             routeFilter,
             mode,
             cityCode,
-            maxRoutes: Number.isFinite(maxRoutes) ? maxRoutes : undefined,
-            cursor: Number.isFinite(cursor) ? cursor : undefined,
+            maxRoutes,
+            cursor,
             resume,
-            timeBudgetMs: Number.isFinite(timeBudgetMs) ? timeBudgetMs : undefined,
+            timeBudgetMs,
             force,
         });
 
@@ -48,10 +58,14 @@ async function handleRefresh(request: NextRequest) {
         );
     } catch (error) {
         console.error("API /api/routes/refresh error:", error);
+        const message =
+            process.env.NODE_ENV === "development" && error instanceof Error
+                ? error.message
+                : UI_TEXT.API.ROUTES_REFRESH_FAILED;
         return NextResponse.json(
             {
                 success: false,
-                error: error instanceof Error ? error.message : UI_TEXT.API.ROUTES_REFRESH_FAILED,
+                error: message,
             },
             {status: 500}
         );

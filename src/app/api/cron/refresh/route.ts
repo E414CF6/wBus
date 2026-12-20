@@ -9,9 +9,25 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const maxDuration = 60;
 
+function getKstDayOfWeek(date = new Date()): number {
+    const weekday = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Seoul",
+        weekday: "short",
+    }).format(date);
+    const map: Record<string, number> = {Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6};
+    return map[weekday] ?? date.getUTCDay();
+}
+
+function parseBoundedInt(raw: string | null, min: number, max: number): number | undefined {
+    if (!raw) return undefined;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return undefined;
+    return Math.min(max, Math.max(min, parsed));
+}
+
 /**
  * Unified Cron Job endpoint designed for Vercel Cron
- * Handles schedule updates daily, and optionally route/station dataset sync weekly (on Sundays)
+ * Handles schedule updates daily, and optionally route/station dataset sync weekly (on Sundays KST)
  * or when target=all is specified.
  */
 async function handleUnifiedCron(request: NextRequest) {
@@ -23,7 +39,7 @@ async function handleUnifiedCron(request: NextRequest) {
 
         const searchParams = request.nextUrl.searchParams;
         const target = searchParams.get("target") || "auto";
-        const todayDayOfWeek = new Date().getUTCDay(); // 0 is Sunday
+        const todayDayOfWeek = getKstDayOfWeek(); // 0 is Sunday (Asia/Seoul)
         const runSchedule = target === "schedule" || target === "all" || target === "auto";
         const runRoutes =
             target === "routes" ||
@@ -56,12 +72,11 @@ async function handleUnifiedCron(request: NextRequest) {
         // 2. Refresh route/polyline dataset when target includes routes
         let routeResult = null;
         if (runRoutes) {
-            const mode = (searchParams.get("mode") as "quick" | "full") || "quick";
+            const rawMode = searchParams.get("mode");
+            const mode: "quick" | "full" = rawMode === "full" ? "full" : "quick";
             const cityCode = searchParams.get("cityCode") || undefined;
-            const cursorParam = searchParams.get("cursor");
-            const cursor = cursorParam ? parseInt(cursorParam, 10) : undefined;
-            const maxRoutesParam = searchParams.get("maxRoutes");
-            const maxRoutes = maxRoutesParam ? parseInt(maxRoutesParam, 10) : undefined;
+            const cursor = parseBoundedInt(searchParams.get("cursor"), 0, 50_000);
+            const maxRoutes = parseBoundedInt(searchParams.get("maxRoutes"), 1, 500);
             const resume = searchParams.get("resume") === "true";
             const force = searchParams.get("force") === "true";
 
@@ -69,8 +84,8 @@ async function handleUnifiedCron(request: NextRequest) {
                 routeResult = await refreshRouteData({
                     mode,
                     cityCode,
-                    cursor: Number.isFinite(cursor) ? cursor : undefined,
-                    maxRoutes: Number.isFinite(maxRoutes) ? maxRoutes : undefined,
+                    cursor,
+                    maxRoutes,
                     resume,
                     force,
                 });
@@ -79,7 +94,10 @@ async function handleUnifiedCron(request: NextRequest) {
                 routeResult = {
                     success: false,
                     refreshed: false,
-                    message: routeErr instanceof Error ? routeErr.message : UI_TEXT.API.CRON_ROUTES_FAILED,
+                    message:
+                        process.env.NODE_ENV === "development" && routeErr instanceof Error
+                            ? routeErr.message
+                            : UI_TEXT.API.CRON_ROUTES_FAILED,
                     totalRoutesProcessed: 0,
                     routesCount: 0,
                     elapsedMs: 0,
@@ -99,10 +117,14 @@ async function handleUnifiedCron(request: NextRequest) {
         );
     } catch (error) {
         console.error("API /api/cron/refresh error:", error);
+        const message =
+            process.env.NODE_ENV === "development" && error instanceof Error
+                ? error.message
+                : UI_TEXT.API.CRON_UNIFIED_FAILED;
         return NextResponse.json(
             {
                 success: false,
-                error: error instanceof Error ? error.message : UI_TEXT.API.CRON_UNIFIED_FAILED,
+                error: message,
             },
             {status: 500}
         );

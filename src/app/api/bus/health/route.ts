@@ -1,6 +1,7 @@
 import {getPublicApiHealth, getRouteWindowStats, getSeoulApiHealth} from "@entities/bus/server";
 import {getRouteSyncHealth} from "@entities/route/routeSyncService";
 import {getCacheMetadata, getItsScraperHealth, loadFromLocalFile} from "@entities/schedule/server";
+import {isAdminOrCronAuthorized} from "@shared/api/adminAuth";
 import {artifactStore, distributedCache, getL1CacheMetrics} from "@shared/cache/server";
 import {type NextRequest, NextResponse} from "next/server";
 
@@ -8,7 +9,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
     try {
-        const isDeep = request.nextUrl.searchParams.get("deep") === "true";
+        const isDeep =
+            request.nextUrl.searchParams.get("deep") === "true" &&
+            isAdminOrCronAuthorized(request);
         const publicApiMetrics = getPublicApiHealth();
         const seoulApiMetrics = getSeoulApiHealth();
         const routeSyncMetrics = getRouteSyncHealth();
@@ -84,8 +87,13 @@ export async function GET(request: NextRequest) {
             },
         }, {status});
     } catch (error) {
+        console.error("[API /api/bus/health]", error);
+        const message =
+            process.env.NODE_ENV === "development" && error instanceof Error
+                ? error.message
+                : "Health check failed";
         return NextResponse.json({
-            success: false, error: error instanceof Error ? error.message : "Unknown error",
+            success: false, error: message,
         }, {status: 500});
     }
 }

@@ -313,4 +313,54 @@ describe("BusLocationStore", () => {
 
         expect(store.getCurrentPollDelayMs()).toBeLessThan(60_000);
     });
+
+    it("preserves fulfilled chunk data when another batch chunk fails and only falls back failed routes", async () => {
+        const requestedUrls: string[] = [];
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+            const url = String(input);
+            requestedUrls.push(url);
+            if (url.includes("R01")) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        data: [{
+                            routeid: "R01", vehicleno: "1001", nodenm: "OK Stop", gpslati: 37.34, gpslong: 127.92,
+                        }],
+                        timestamp: Date.now(),
+                    }),
+                } as Response;
+            }
+            if (url.startsWith("/api/bus?routeIds=")) {
+                return {ok: false, status: 502} as Response;
+            }
+            return {
+                ok: true,
+                json: async () => ({
+                    data: [{
+                        routeid: "R16", vehicleno: "1016", nodenm: "Fallback Stop", gpslati: 37.35, gpslong: 127.93,
+                    }],
+                    timestamp: Date.now(),
+                }),
+            } as Response;
+        });
+
+        const twentyIds = Array.from({length: 20}, (_, i) => `R${String(i + 1).padStart(2, "0")}`);
+        const store = new BusLocationStore(twentyIds, twentyIds.join(","), "32020");
+        store.manualReconnect();
+        await vi.advanceTimersByTimeAsync(250);
+
+        const snapshot = store.getSnapshot();
+        expect(snapshot.data.some((b) => b.vehicleno === "1001")).toBe(true);
+        expect(snapshot.data.some((b) => b.vehicleno === "1016")).toBe(true);
+        expect(requestedUrls.some((u) => u.startsWith("/api/bus/R01"))).toBe(false);
+        expect(requestedUrls.some((u) => u.startsWith("/api/bus/R16"))).toBe(true);
+    });
+
+    it("retains bound reconnect callback across unsubscribe/resubscribe cycles", () => {
+        const store = new BusLocationStore(["1001"], "reconnect-retain", "32020");
+        const initialReconnect = store.getSnapshot().reconnect;
+        const unsub = store.subscribe(() => undefined);
+        unsub();
+        expect(store.getSnapshot().reconnect).toBe(initialReconnect);
+    });
 });

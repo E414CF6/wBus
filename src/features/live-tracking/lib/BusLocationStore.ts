@@ -11,7 +11,20 @@ const fetchRouteData = async (url: string, signal?: AbortSignal): Promise<Cached
         },
         ...(signal ? {signal} : {}),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`) as Error & { status?: number; retryAfterMs?: number };
+        err.status = res.status;
+        if (res.status === 429 || res.status === 503) {
+            const retryAfter = res.headers?.get?.("retry-after");
+            if (retryAfter) {
+                const seconds = Number(retryAfter.trim());
+                if (Number.isFinite(seconds) && seconds >= 0) {
+                    err.retryAfterMs = Math.min(60_000, Math.round(seconds * 1000));
+                }
+            }
+        }
+        throw err;
+    }
     return res.json();
 };
 
@@ -314,7 +327,7 @@ export class BusLocationStore {
                 }
 
                 try {
-                    const chunkResponses = await Promise.all(
+                    const chunkSettled = await Promise.allSettled(
                         chunks.map((chunk) =>
                             fetchRouteData(
                                 `/api/bus?routeIds=${encodeURIComponent(chunk.join(","))}&${cityParam}`,
@@ -325,35 +338,56 @@ export class BusLocationStore {
                     if (signal.aborted) return;
 
                     const items: BusItem[] = [];
+                    const fulfilledRouteIds: string[] = [];
+                    const failedRouteIds: string[] = [];
                     let anyDegraded = false;
                     let latestTimestamp = 0;
                     let maxAgeMs: number | null = null;
+                    let firstChunkError: unknown = null;
                     const metas: Array<CachedData<BusItem[]>["meta"]> = [];
 
-                    for (const res of chunkResponses) {
-                        if (Array.isArray(res.data)) {
-                            items.push(...res.data);
-                        }
-                        if (res.meta?.degraded) {
+                    chunkSettled.forEach((settledChunk, idx) => {
+                        const chunkIds = chunks[idx];
+                        if (settledChunk.status === "fulfilled") {
+                            const res = settledChunk.value;
+                            fulfilledRouteIds.push(...chunkIds);
+                            if (Array.isArray(res.data)) {
+                                items.push(...res.data);
+                            }
+                            if (res.meta?.degraded) {
+                                anyDegraded = true;
+                            }
+                            if (typeof res.timestamp === "number" && res.timestamp > latestTimestamp) {
+                                latestTimestamp = res.timestamp;
+                            }
+                            if (typeof res.meta?.ageMs === "number" && Number.isFinite(res.meta.ageMs)) {
+                                maxAgeMs = maxAgeMs === null ? res.meta.ageMs : Math.max(maxAgeMs, res.meta.ageMs);
+                            }
+                            metas.push(res.meta);
+                        } else {
                             anyDegraded = true;
+                            failedRouteIds.push(...chunkIds);
+                            if (firstChunkError === null) {
+                                firstChunkError = settledChunk.reason;
+                            }
                         }
-                        if (typeof res.timestamp === "number" && res.timestamp > latestTimestamp) {
-                            latestTimestamp = res.timestamp;
-                        }
-                        if (typeof res.meta?.ageMs === "number" && Number.isFinite(res.meta.ageMs)) {
-                            maxAgeMs = maxAgeMs === null ? res.meta.ageMs : Math.max(maxAgeMs, res.meta.ageMs);
-                        }
-                        metas.push(res.meta);
+                    });
+
+                    if (fulfilledRouteIds.length > 0) {
+                        this.consecutiveErrors = failedRouteIds.length > 0 ? this.consecutiveErrors + 1 : 0;
+                        this.serverSuggestedDelayMs = this.resolvePollHintDelayMs(metas);
+                        this.applyData(items, {
+                            degraded: anyDegraded,
+                            timestamp: latestTimestamp || Date.now(),
+                            ageMs: maxAgeMs,
+                            targetRouteIds: fulfilledRouteIds,
+                        });
                     }
 
-                    this.consecutiveErrors = 0;
-                    this.serverSuggestedDelayMs = this.resolvePollHintDelayMs(metas);
-                    this.applyData(items, {
-                        degraded: anyDegraded,
-                        timestamp: latestTimestamp || Date.now(),
-                        ageMs: maxAgeMs,
-                        targetRouteIds: this.routeIds,
-                    });
+                    if (failedRouteIds.length > 0) {
+                        console.warn("[BusLocationStore] Batch fetch failed, falling back to concurrent individual requests:", firstChunkError);
+                        await this.fetchIndividuallyFallback(failedRouteIds, cityParam, signal, firstChunkError);
+                    }
                 } catch (batchErr) {
                     if (signal.aborted) return;
                     console.warn("[BusLocationStore] Batch fetch failed, falling back to concurrent individual requests:", batchErr);
@@ -363,6 +397,13 @@ export class BusLocationStore {
         } catch (err) {
             if (signal.aborted) return;
             this.consecutiveErrors += 1;
+            const retryAfterMs =
+                err && typeof err === "object" && "retryAfterMs" in err && typeof err.retryAfterMs === "number"
+                    ? err.retryAfterMs
+                    : null;
+            if (retryAfterMs !== null && retryAfterMs > 0) {
+                this.serverSuggestedDelayMs = retryAfterMs;
+            }
             console.error("[useBusLocationData] Micro-cache fetch failed", err);
             if (this.state.data.length === 0) {
                 this.setState({
@@ -433,7 +474,17 @@ export class BusLocationStore {
     private scheduleNextPoll() {
         if (!this.isPollingActive || this.isSuspended) return;
         this.clearPollTimer();
-        const delayMs = this.computeNextDelayMs();
+        const baseDelayMs = this.computeNextDelayMs();
+        // Spread synchronized clients: slight downward jitter for server-hinted sleep (<= hint),
+        // slight upward jitter for active/backoff polling (never beats CDN s-maxage=10).
+        const isServerHintDelay =
+            this.consecutiveErrors === 0 &&
+            this.serverSuggestedDelayMs !== null &&
+            baseDelayMs === this.serverSuggestedDelayMs;
+        const jitterFactor = isServerHintDelay
+            ? 0.95 + Math.random() * 0.05
+            : 1 + Math.random() * 0.1;
+        const delayMs = Math.max(1_000, Math.round(baseDelayMs * jitterFactor));
         this.pollTimer = setTimeout(() => {
             this.pollTimer = null;
             void this.runPollCycle();
@@ -521,7 +572,10 @@ export class BusLocationStore {
         this.abortInflight();
         this.stopPolling();
         this.isSuspended = false;
-        this.state = EMPTY_STATE;
+        this.state = {
+            ...EMPTY_STATE,
+            reconnect: this.state.reconnect,
+        };
     }
 }
 

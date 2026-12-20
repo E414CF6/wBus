@@ -154,4 +154,28 @@ describe("GET /api/bus", () => {
         expect(res.status).toBe(200);
         expect(res.headers.get("Cache-Control")).toContain("s-maxage=60");
     });
+
+    it("propagates non-zero ageMs from underlying cached route responses", async () => {
+        const cacheServer = await import("@shared/cache/server");
+        const getSpy = vi.spyOn(cacheServer, "getCachedOrFetch").mockResolvedValueOnce({
+            data: [{
+                routeid: "WJB251000068",
+                routenm: "30",
+                vehicleno: "1234",
+                nodenm: "Stop",
+                gpslati: 37.34,
+                gpslong: 127.92,
+            }],
+            timestamp: Date.now(),
+            meta: {status: "hit", layer: "memory", ageMs: 4200},
+        });
+
+        const req = new NextRequest("http://localhost:3000/api/bus?routeIds=WJB251000068&cityCode=32020");
+        const res = await GET(req);
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.meta.ageMs).toBe(4200);
+        getSpy.mockRestore();
+    });
 });

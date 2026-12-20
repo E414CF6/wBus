@@ -146,6 +146,7 @@ export async function GET(request: NextRequest) {
             : null;
 
         let hasDegraded = false;
+        let maxAgeMs = 0;
         const settled = await mapWithConcurrencyLimit(batchItems, async ({routeId, key, ttlSeconds}) => {
             const res = await getCachedOrFetch<RawBusLocation[]>(key, () => fetchBusLocations(routeId, {cityCode}), {
                 ttlSeconds,
@@ -155,6 +156,9 @@ export async function GET(request: NextRequest) {
             });
             if (res.meta?.degraded) {
                 hasDegraded = true;
+            }
+            if (typeof res.meta?.ageMs === "number" && Number.isFinite(res.meta.ageMs)) {
+                maxAgeMs = Math.max(maxAgeMs, res.meta.ageMs);
             }
             return res.data || [];
         }, {concurrency: 4, staggerMs: 15});
@@ -192,7 +196,7 @@ export async function GET(request: NextRequest) {
         const batchMeta: CacheMeta = {
             status: hasDegraded ? "fallback" : "hit",
             layer: "edge",
-            ageMs: 0,
+            ageMs: maxAgeMs,
             count: allBuses.length,
             routes: routeIds,
             ...(routeName ? {routeName} : {}),
