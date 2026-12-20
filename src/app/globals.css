@@ -456,3 +456,77 @@ dialog::backdrop {
     background: rgb(2 6 23 / 0.62);
     backdrop-filter: blur(6px);
 }
+
+/* Lightweight typography rules for sanitized municipal notice HTML */
+.notice-content p {
+    margin: 0.45rem 0;
+    line-height: 1.65;
+}
+
+.notice-content h1,
+.notice-content h2,
+.notice-content h3,
+.notice-content h4 {
+    font-weight: 800;
+    margin: 0.9rem 0 0.4rem;
+    line-height: 1.35;
+}
+
+.notice-content ul,
+.notice-content ol {
+    padding-left: 1.25rem;
+    margin: 0.45rem 0;
+}
+
+.notice-content ul {
+    list-style: disc;
+}
+
+.notice-content ol {
+    list-style: decimal;
+}
+
+.notice-content a {
+    color: #2563eb;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.dark .notice-content a {
+    color: #60a5fa;
+}
+
+.notice-content img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.75rem;
+    margin: 0.5rem 0;
+}
+
+.notice-content table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.75rem 0;
+    font-size: 0.8125rem;
+}
+
+.notice-content th,
+.notice-content td {
+    border: 1px solid rgb(203 213 225 / 0.9);
+    padding: 0.45rem 0.6rem;
+    text-align: left;
+}
+
+.dark .notice-content th,
+.dark .notice-content td {
+    border-color: rgb(255 255 255 / 0.14);
+}
+
+.notice-content th {
+    background-color: rgb(241 245 249 / 0.9);
+    font-weight: 700;
+}
+
+.dark .notice-content th {
+    background-color: rgb(255 255 255 / 0.08);
+}

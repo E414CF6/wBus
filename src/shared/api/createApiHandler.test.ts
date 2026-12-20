@@ -1,10 +1,14 @@
-import {beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createApiHandler} from "./createApiHandler";
 import {invalidateCacheByPrefix, setCached} from "@shared/cache/server";
 
 describe("createApiHandler hardening", () => {
     beforeEach(() => {
         invalidateCacheByPrefix("handler-test:");
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
     });
 
     it("does not store uncacheable responses when shouldCache returns false", async () => {
@@ -44,7 +48,10 @@ describe("createApiHandler hardening", () => {
             loggerPrefix: "/test",
         });
 
-        const req = new Request("http://localhost/api/test/stale-item?refresh=true");
+        vi.stubEnv("CRON_SECRET", "handler-refresh-secret");
+        const req = new Request("http://localhost/api/test/stale-item?refresh=true", {
+            headers: {authorization: "Bearer handler-refresh-secret"},
+        });
         const res = await handler(req, {params: Promise.resolve({id: "stale-item"})});
         const body = await res.json();
 
@@ -53,6 +60,29 @@ describe("createApiHandler hardening", () => {
         expect(body.meta?.degraded).toBe(true);
         expect(res.headers.get("X-Cache-Degraded")).toBe("true");
         expect(res.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    it("ignores unauthenticated refresh=true requests to prevent cache busting", async () => {
+        vi.stubEnv("CRON_SECRET", "handler-refresh-secret");
+        setCached("handler-test:protected-cache", ["cached-ok"]);
+        const fetcher = vi.fn().mockResolvedValue(["fresh-origin"]);
+        const handler = createApiHandler<string[]>({
+            paramKey: "id",
+            cacheKey: (id) => `handler-test:${id}`,
+            fetcher,
+            ttl: 60,
+            errorMessage: "Failed",
+            cacheControl: "public, s-maxage=60",
+            loggerPrefix: "/test",
+        });
+
+        const req = new Request("http://localhost/api/test/protected-cache?refresh=true");
+        const res = await handler(req, {params: Promise.resolve({id: "protected-cache"})});
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.data).toEqual(["cached-ok"]);
+        expect(fetcher).not.toHaveBeenCalled();
     });
 
     it("parses request URL once and injects ctx.url and ctx.searchParams to callbacks", async () => {

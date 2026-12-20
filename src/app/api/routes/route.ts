@@ -3,6 +3,7 @@ import {getCachedCityRoutes} from "@entities/bus/server";
 import {filterRoutesByCity} from "@entities/city";
 import type {RawCityRoute} from "@shared/types/transit";
 import {ApiValidators} from "@shared/api";
+import {isAdminOrCronAuthorized} from "@shared/api/adminAuth";
 import {invalidateCacheByPrefix} from "@shared/cache/server";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
     const {searchParams} = request.nextUrl;
     const cityCode = searchParams.get("cityCode") || "32020";
     const routeNo = searchParams.get("routeNo") || undefined;
-    const forceRefresh = searchParams.get("refresh") === "true";
+    const forceRefresh = searchParams.get("refresh") === "true" && isAdminOrCronAuthorized(request);
 
     if (!ApiValidators.isValidCityCode(cityCode)) {
         return NextResponse.json(

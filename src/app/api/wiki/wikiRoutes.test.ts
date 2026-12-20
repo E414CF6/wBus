@@ -33,7 +33,7 @@ const mockWikiServer = vi.hoisted(() => ({
         nickname: nickname?.trim() || "익명 버스러",
         editorId: "ed-test",
     })),
-    isWikiAdminAuthorized: vi.fn(() => false),
+    isWikiAdminAuthorized: vi.fn((_authHeader?: string | null) => false),
     WikiServiceError: class WikiServiceError extends Error {
         status: number;
         payload?: unknown;
@@ -51,6 +51,14 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("@entities/wiki/server", () => mockWikiServer);
+vi.mock("@shared/api/adminAuth", async () => {
+    const actual = await vi.importActual<typeof import("@shared/api/adminAuth")>("@shared/api/adminAuth");
+    return {
+        ...actual,
+        isWikiAdminAuthorized: (...args: Parameters<typeof actual.isWikiAdminAuthorized>) =>
+            mockWikiServer.isWikiAdminAuthorized(...args),
+    };
+});
 
 describe("wiki API routes", () => {
     beforeEach(() => {

@@ -42,9 +42,37 @@ describe("GET /api/notice/asset", () => {
         expect(res.status).toBe(200);
         expect(res.headers.get("Content-Type")).toBe("image/png");
         expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+        expect(res.headers.get("Content-Security-Policy")).toContain("sandbox");
         expect(fetchSpy).toHaveBeenCalledWith(
             "http://its.wonju.go.kr/upload/route.png",
             expect.objectContaining({redirect: "error"})
         );
+    });
+
+    it("blocks image/svg+xml responses with 415", async () => {
+        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+            new Response("<svg onload=alert(1)></svg>", {
+                status: 200,
+                headers: {"Content-Type": "image/svg+xml"},
+            })
+        );
+
+        const res = await GET(new NextRequest("http://localhost:3000/api/notice/asset?path=%2Fupload%2Ficon.svg"));
+        expect(res.status).toBe(415);
+    });
+
+    it("rejects oversized responses declared by Content-Length with 413", async () => {
+        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+            new Response(new Uint8Array([1, 2, 3]), {
+                status: 200,
+                headers: {
+                    "Content-Type": "image/png",
+                    "Content-Length": String(6 * 1024 * 1024),
+                },
+            })
+        );
+
+        const res = await GET(new NextRequest("http://localhost:3000/api/notice/asset?path=%2Fupload%2Fhuge.png"));
+        expect(res.status).toBe(413);
     });
 });

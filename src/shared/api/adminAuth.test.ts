@@ -1,5 +1,11 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {createUnauthorizedAdminResponse, isAdminOrCronAuthorized, NO_STORE_HEADERS} from "./adminAuth";
+import {
+    createUnauthorizedAdminResponse,
+    isAdminOrCronAuthorized,
+    isWikiAdminAuthorized,
+    NO_STORE_HEADERS,
+    safeBearerMatch,
+} from "./adminAuth";
 
 describe("adminAuth", () => {
     afterEach(() => {
@@ -47,5 +53,17 @@ describe("adminAuth", () => {
         expect(res.headers.get("Cache-Control")).toBe(NO_STORE_HEADERS["Cache-Control"]);
         const body = await res.json();
         expect(body.success).toBe(false);
+    });
+
+    it("performs timing-safe bearer matching and wiki admin precedence", () => {
+        expect(safeBearerMatch("Bearer secret-abc", "secret-abc")).toBe(true);
+        expect(safeBearerMatch("Bearer secret-abd", "secret-abc")).toBe(false);
+        expect(safeBearerMatch("Bearer short", "secret-abc")).toBe(false);
+        expect(safeBearerMatch(null, "secret-abc")).toBe(false);
+
+        vi.stubEnv("ADMIN_KEY", "wiki-admin-key");
+        vi.stubEnv("CRON_SECRET", "cron-key");
+        expect(isWikiAdminAuthorized("Bearer wiki-admin-key")).toBe(true);
+        expect(isWikiAdminAuthorized("Bearer cron-key")).toBe(false);
     });
 });

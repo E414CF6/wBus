@@ -60,4 +60,23 @@ describe("sanitizeHtml", () => {
         expect(clean).not.toContain("expression");
         expect(clean).not.toContain("url(");
     });
+
+    it("blocks HTML-entity obfuscated javascript: URLs, control characters, and data:image/svg+xml", () => {
+        const entityLink = '<a href="&#x6a;avascript:alert(1)">Click</a>';
+        const controlLink = '<a href="java\nscript:alert(1)">Click</a>';
+        const svgImg = '<img src="data:image/svg+xml;base64,PHN2Zy8+" alt="svg" />';
+        const rasterImg = '<img src="data:image/png;base64,iVBORw0KGgo=" alt="ok" />';
+
+        expect(sanitizeHtml(entityLink)).not.toContain("href=");
+        expect(sanitizeHtml(controlLink)).not.toContain("href=");
+        expect(sanitizeHtml(svgImg)).not.toContain("src=");
+        expect(sanitizeHtml(rasterImg)).toContain('src="data:image/png;base64,iVBORw0KGgo="');
+    });
+
+    it("defeats nested tag smuggling like <scr<script>ipt>", () => {
+        const dirty = "<scr<script>ipt>alert(1)</script><p>Safe</p>";
+        const clean = sanitizeHtml(dirty);
+        expect(clean).not.toContain("<script");
+        expect(clean).toContain("<p>Safe</p>");
+    });
 });

@@ -1,6 +1,7 @@
 import {NextResponse} from "next/server";
 import {isValidWikiSlug, type WikiEditorInfo} from "@entities/wiki";
-import {enforceWikiRateLimit, isWikiAdminAuthorized, resolveEditorInfo, WikiServiceError} from "@entities/wiki/server";
+import {enforceWikiRateLimit, resolveEditorInfo, WikiServiceError} from "@entities/wiki/server";
+import {isWikiAdminAuthorized} from "@shared/api/adminAuth";
 import {UI_TEXT} from "@shared/config/locale";
 
 export const WIKI_NO_STORE_HEADERS = {
@@ -8,13 +9,15 @@ export const WIKI_NO_STORE_HEADERS = {
 } as const;
 
 export function extractClientIp(request: Request): string {
+    const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercelIp) return vercelIp;
+    const realIp = request.headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp;
     const forwarded = request.headers.get("x-forwarded-for");
     if (forwarded) {
         const first = forwarded.split(",")[0]?.trim();
         if (first) return first;
     }
-    const realIp = request.headers.get("x-real-ip")?.trim();
-    if (realIp) return realIp;
     return "127.0.0.1";
 }
 

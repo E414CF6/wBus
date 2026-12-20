@@ -105,7 +105,7 @@ export const wikiRevisions = pgTable(
         id: bigint("id", {mode: "number"}).generatedAlwaysAsIdentity().primaryKey(),
         slug: text("slug")
             .notNull()
-            .references(() => wikiPages.slug, {onDelete: "cascade"}),
+            .references(() => wikiPages.slug, {onDelete: "cascade", onUpdate: "cascade"}),
         version: integer("version").notNull(),
         baseVersion: integer("base_version").notNull(),
         summary: text("summary").notNull().default(""),

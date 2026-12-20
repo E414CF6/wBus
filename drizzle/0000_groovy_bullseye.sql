@@ -1,3 +1,4 @@
+CREATE EXTENSION IF NOT EXISTS pg_trgm;--> statement-breakpoint
 CREATE TABLE "wiki_discussion_comments"
 (
     "id"              bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_discussion_comments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -64,7 +65,7 @@ ALTER TABLE "wiki_discussion_comments"
 ALTER TABLE "wiki_discussion_threads"
     ADD CONSTRAINT "wiki_discussion_threads_slug_wiki_pages_slug_fk" FOREIGN KEY ("slug") REFERENCES "public"."wiki_pages" ("slug") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "wiki_revisions"
-    ADD CONSTRAINT "wiki_revisions_slug_wiki_pages_slug_fk" FOREIGN KEY ("slug") REFERENCES "public"."wiki_pages" ("slug") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+    ADD CONSTRAINT "wiki_revisions_slug_wiki_pages_slug_fk" FOREIGN KEY ("slug") REFERENCES "public"."wiki_pages" ("slug") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 CREATE INDEX "wiki_discussion_comments_thread_created_idx" ON "wiki_discussion_comments" USING btree ("thread_id", "created_at");--> statement-breakpoint
 CREATE INDEX "wiki_discussion_threads_slug_status_idx" ON "wiki_discussion_threads" USING btree ("slug", "status", "last_comment_at");--> statement-breakpoint
 CREATE INDEX "wiki_pages_pinned_updated_idx" ON "wiki_pages" USING btree ("pinned", "updated_at");--> statement-breakpoint

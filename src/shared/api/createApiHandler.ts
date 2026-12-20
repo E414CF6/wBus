@@ -1,3 +1,4 @@
+import {isAdminOrCronAuthorized} from "@shared/api/adminAuth";
 import {buildCacheControl} from "@shared/cache/cachePolicy";
 import {type CachedData, type CacheMeta, type CacheOptions, getCachedOrFetch} from "@shared/cache/server";
 import {NextResponse} from "next/server";
@@ -44,7 +45,8 @@ export function createApiHandler<T>(config: ApiHandlerConfig<T>) {
         try {
             const url = new URL(request.url);
             const ctx: ApiRequestContext = {request, url, searchParams: url.searchParams};
-            const forceRefresh = ctx.searchParams.get("refresh") === "true";
+            const forceRefresh =
+                ctx.searchParams.get("refresh") === "true" && isAdminOrCronAuthorized(request);
             const resolvedTtl = typeof config.ttl === "function" ? config.ttl(id, ctx) : config.ttl;
             const cacheOptions: CacheOptions<T> = {
                 ttlSeconds: resolvedTtl,

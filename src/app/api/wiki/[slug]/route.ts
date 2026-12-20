@@ -3,10 +3,10 @@ import {WikiEditPayloadSchema} from "@entities/wiki";
 import {
     deleteWikiPage,
     getWikiPage,
-    isWikiAdminAuthorized,
     saveWikiPageEdit,
     setWikiPageProtection,
 } from "@entities/wiki/server";
+import {isWikiAdminAuthorized} from "@shared/api/adminAuth";
 import {UI_TEXT} from "@shared/config/locale";
 import {
     authorizeWikiMutation,

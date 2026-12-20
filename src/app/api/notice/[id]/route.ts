@@ -30,10 +30,14 @@ export async function GET(
         );
     } catch (error) {
         console.error("API GET /api/notice/[id] error:", error);
+        const message =
+            process.env.NODE_ENV === "development" && error instanceof Error
+                ? error.message
+                : UI_TEXT.API.NOTICE_DETAIL_FAILED;
         return NextResponse.json(
             {
                 success: false,
-                error: error instanceof Error ? error.message : UI_TEXT.API.NOTICE_DETAIL_FAILED,
+                error: message,
             },
             {status: 500}
         );

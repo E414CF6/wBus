@@ -3,7 +3,7 @@
 import React, {useMemo, useState} from "react";
 import {useNoticeDetail, useNoticeList} from "@entities/notice/hooks";
 import {UI_TEXT} from "@shared/config/locale";
-import {sanitizeHtml} from "@shared/utils/sanitizer";
+import {isSafeUrl, sanitizeHtml} from "@shared/utils/sanitizer";
 import {Modal} from "@shared/ui";
 import {
     ArrowLeft,
@@ -331,15 +331,11 @@ interface DetailViewProps {
 }
 
 function DetailView({id, notice, loading, error, onSelectNotice, onBack}: DetailViewProps) {
-    const sanitizedContent = useMemo(() => {
-        const clean = sanitizeHtml(notice?.content);
-        if (!clean) return clean;
-        return clean.replace(
-            /(<img\b[^>]*\bsrc=["'])http:\/\/its\.wonju\.go\.kr(\/[^"']*)(["'])/gi,
-            (_m, prefix: string, assetPath: string, suffix: string) =>
-                `${prefix}/api/notice/asset?path=${encodeURIComponent(assetPath)}${suffix}`
-        );
-    }, [notice?.content]);
+    const sanitizedContent = useMemo(() => sanitizeHtml(notice?.content), [notice?.content]);
+    const safeFiles = useMemo(
+        () => (notice?.files ?? []).filter((file) => isSafeUrl(file.url)),
+        [notice?.files]
+    );
 
     if (loading) {
         return (
@@ -379,9 +375,9 @@ function DetailView({id, notice, loading, error, onSelectNotice, onBack}: Detail
                         </span>
                     </div>
 
-                    <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
                         {notice.title}
-                    </h1>
+                    </h2>
 
                     <div
                         className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-500 dark:text-slate-400 font-medium pt-1 border-t border-black/5 dark:border-white/5">
@@ -401,14 +397,14 @@ function DetailView({id, notice, loading, error, onSelectNotice, onBack}: Detail
                 </div>
 
                 {/* Attachments */}
-                {notice.files && notice.files.length > 0 && (
+                {safeFiles.length > 0 && (
                     <div className="p-3.5 rounded-2xl bg-amber-500/5 border border-amber-500/20 space-y-2">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
                             <Paperclip className="w-3.5 h-3.5"/>
-                            <span>{UI_TEXT.NOTICE.ATTACHMENT_COUNT(notice.files.length)}</span>
+                            <span>{UI_TEXT.NOTICE.ATTACHMENT_COUNT(safeFiles.length)}</span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {notice.files.map((file, idx) => (
+                            {safeFiles.map((file, idx) => (
                                 <a
                                     key={idx}
                                     href={file.url}
@@ -431,7 +427,7 @@ function DetailView({id, notice, loading, error, onSelectNotice, onBack}: Detail
                     className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-white/[0.02] border border-black/5 dark:border-white/5 text-sm text-slate-800 dark:text-slate-200 leading-relaxed font-sans space-y-3"
                 >
                     <div
-                        className="prose dark:prose-invert max-w-none break-words overflow-x-auto space-y-2"
+                        className="notice-content max-w-none break-words overflow-x-auto space-y-2"
                         dangerouslySetInnerHTML={{__html: sanitizedContent}}
                     />
                 </div>
@@ -441,26 +437,28 @@ function DetailView({id, notice, loading, error, onSelectNotice, onBack}: Detail
                     <div
                         className="p-3 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-black/5 dark:border-white/5 space-y-2 text-xs">
                         {notice.prevId && (
-                            <div
+                            <button
+                                type="button"
                                 onClick={() => onSelectNotice(notice.prevId!)}
-                                className="flex items-center gap-2 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer transition-colors"
+                                className="w-full text-left flex items-center gap-2 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer transition-colors"
                             >
                                 <span
                                     className="shrink-0 font-bold text-amber-600 dark:text-amber-400">{UI_TEXT.NOTICE.PREV_NOTICE}</span>
                                 <span
                                     className="truncate text-slate-700 dark:text-slate-300">{notice.prevTitle || notice.prevId}</span>
-                            </div>
+                            </button>
                         )}
                         {notice.nextId && (
-                            <div
+                            <button
+                                type="button"
                                 onClick={() => onSelectNotice(notice.nextId!)}
-                                className="flex items-center gap-2 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer transition-colors"
+                                className="w-full text-left flex items-center gap-2 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer transition-colors"
                             >
                                 <span
                                     className="shrink-0 font-bold text-amber-600 dark:text-amber-400">{UI_TEXT.NOTICE.NEXT_NOTICE}</span>
                                 <span
                                     className="truncate text-slate-700 dark:text-slate-300">{notice.nextTitle || notice.nextId}</span>
-                            </div>
+                            </button>
                         )}
                     </div>
                 )}

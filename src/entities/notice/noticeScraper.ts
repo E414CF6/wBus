@@ -5,7 +5,7 @@ import type {NoticeDetail, NoticeItem, NoticeListResponse} from "./types";
 import {fetchWithRetry, SharedCircuitBreaker} from "@shared/api/upstreamClient";
 import {APP_LOCALE, UI_TEXT} from "@shared/config/locale";
 import {getCachedOrFetch} from "@shared/cache/server";
-import {sanitizeHtml} from "@shared/utils/sanitizer";
+import {isSafeUrl, sanitizeHtml} from "@shared/utils/sanitizer";
 
 const BASE_URL = "http://its.wonju.go.kr";
 const NOTICE_LIST_URL = `${BASE_URL}/center/notice.do`;
@@ -137,18 +137,35 @@ export function parseNoticeDetailHtml(html: string, id: string): NoticeDetail {
         root.querySelector(".cont_area") ||
         root.querySelector(".board_view_con, .view_con, .con_area") ||
         root.querySelector("td.view[colspan]");
-    let content = contentEl ? contentEl.innerHTML.trim() : "";
 
-    content = content.replace(/src="\/([^"]+)"/g, `src="${BASE_URL}/$1"`);
-    content = content.replace(/href="\/([^"]+)"/g, `href="${BASE_URL}/$1"`);
-    content = sanitizeHtml(content);
+    if (contentEl) {
+        for (const img of contentEl.querySelectorAll("img")) {
+            const rawSrc = (img.getAttribute("src") || "").trim();
+            if (!rawSrc) continue;
+            if (rawSrc.startsWith("/") && !rawSrc.startsWith("//")) {
+                img.setAttribute("src", `/api/notice/asset?path=${encodeURIComponent(rawSrc)}`);
+            } else if (rawSrc.toLowerCase().startsWith(`${BASE_URL}/`)) {
+                const assetPath = rawSrc.slice(BASE_URL.length);
+                img.setAttribute("src", `/api/notice/asset?path=${encodeURIComponent(assetPath)}`);
+            }
+        }
+        for (const anchor of contentEl.querySelectorAll("a")) {
+            const rawHref = (anchor.getAttribute("href") || "").trim();
+            if (rawHref.startsWith("/") && !rawHref.startsWith("//")) {
+                anchor.setAttribute("href", `${BASE_URL}${rawHref}`);
+            }
+        }
+    }
+
+    const content = sanitizeHtml(contentEl ? contentEl.innerHTML.trim() : "");
 
     const files: Array<{ name: string; url: string }> = [];
     for (const anchor of root.querySelectorAll("a")) {
-        const href = anchor.getAttribute("href") || "";
+        const href = (anchor.getAttribute("href") || "").trim();
         if (!/(?:noticeAttach\.do|fileDown|download)/i.test(href)) continue;
 
-        const downloadUrl = href.startsWith("/") ? `${BASE_URL}${href}` : href;
+        const downloadUrl = href.startsWith("/") && !href.startsWith("//") ? `${BASE_URL}${href}` : href;
+        if (!isSafeUrl(downloadUrl)) continue;
         const fileName = anchor.textContent.trim();
         if (fileName && !fileName.includes("이전") && !fileName.includes("다음")) {
             files.push({name: fileName, url: downloadUrl});

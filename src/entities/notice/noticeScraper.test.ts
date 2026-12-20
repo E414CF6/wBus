@@ -67,7 +67,7 @@ describe("noticeScraper DOM parser", () => {
         expect(detail.date).toBe("2026-11-12");
         expect(detail.content).toContain("첫 번째 문단");
         expect(detail.content).toContain("중요 안내 본문");
-        expect(detail.content).toContain("http://its.wonju.go.kr/upload/route.png");
+        expect(detail.content).toContain("/api/notice/asset?path=%2Fupload%2Froute.png");
         expect(detail.content).not.toContain("<script>");
         expect(detail.files).toEqual([
             {name: "시간표.pdf", url: "http://its.wonju.go.kr/center/noticeAttach.do?file=1"},

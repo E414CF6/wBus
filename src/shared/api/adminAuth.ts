@@ -1,3 +1,4 @@
+import {timingSafeEqual} from "node:crypto";
 import {NextResponse} from "next/server";
 import {UI_TEXT} from "@shared/config/locale";
 
@@ -7,10 +8,30 @@ export const NO_STORE_HEADERS = {
     Expires: "0",
 } as const;
 
+export function safeBearerMatch(authHeader: string | null, secret: string): boolean {
+    if (!authHeader || !secret) return false;
+    const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+    const actual = Buffer.from(authHeader, "utf8");
+    if (expected.length !== actual.length) return false;
+    return timingSafeEqual(expected, actual);
+}
+
+function isAuthorizedWithSecret(authHeader: string | null, secret: string | undefined): boolean {
+    const normalizedSecret = secret?.trim();
+    if (!normalizedSecret) {
+        return process.env.NODE_ENV === "development";
+    }
+    return safeBearerMatch(authHeader, normalizedSecret);
+}
+
 export function isAdminOrCronAuthorized(request: Request): boolean {
     const secret = process.env.CRON_SECRET || process.env.ADMIN_KEY;
-    const authHeader = request.headers.get("authorization");
-    return secret ? authHeader === `Bearer ${secret}` : process.env.NODE_ENV === "development";
+    return isAuthorizedWithSecret(request.headers.get("authorization"), secret);
+}
+
+export function isWikiAdminAuthorized(authHeader: string | null): boolean {
+    const secret = process.env.ADMIN_KEY || process.env.CRON_SECRET;
+    return isAuthorizedWithSecret(authHeader, secret);
 }
 
 export function createUnauthorizedAdminResponse(): NextResponse {
