@@ -69,7 +69,7 @@ const ALLOWED_STYLE_PROPERTIES = new Set([
 ]);
 
 const SAFE_DATA_IMAGE_REGEX = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i;
-const SAFE_CSS_VALUE_FORBIDDEN = /(?:expression|javascript:|vbscript:|behavior:|@import|url\s*\(|\\)/i;
+const SAFE_CSS_VALUE_FORBIDDEN = /expression|javascript:|vbscript:|behavior:|@import|url\s*\(|\\/i;
 
 function decodeBasicHtmlEntities(value: string): string {
     return value
