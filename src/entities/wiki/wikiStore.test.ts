@@ -685,6 +685,9 @@ describe("wikiStore Postgres + Delta integration", () => {
         // Custom page can be deleted
         await deleteWikiPage("남원주역 KTX 버스 승강장");
         expect(pageRows.has("남원주역 KTX 버스 승강장")).toBe(false);
+
+        // Deleting a non-existent page returns 404
+        await expect(deleteWikiPage("존재하지-않는-문서")).rejects.toMatchObject({status: 404});
     });
 
     it("stores map pin coordinates and filters geolocated wiki pins via pinsOnly", async () => {

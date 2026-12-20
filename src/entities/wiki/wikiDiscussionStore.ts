@@ -73,18 +73,27 @@ async function assertWikiPageExists(rawSlug: string): Promise<string> {
     return page.slug;
 }
 
+const DEFAULT_DISCUSSION_THREAD_LIMIT = 100;
+const MAX_DISCUSSION_THREAD_LIMIT = 200;
+
 export async function listWikiDiscussions(
     rawSlug: string,
     statusFilter?: WikiDiscussionStatus | "all",
+    limit?: number,
 ): Promise<WikiDiscussionsResponse> {
     const slug = await assertWikiPageExists(rawSlug);
     const db = requireDb();
+    const safeLimit = Math.min(
+        MAX_DISCUSSION_THREAD_LIMIT,
+        Math.max(1, limit ?? DEFAULT_DISCUSSION_THREAD_LIMIT),
+    );
 
     const allThreads = await db
         .select()
         .from(wikiDiscussionThreads)
         .where(eq(wikiDiscussionThreads.slug, slug))
-        .orderBy(desc(wikiDiscussionThreads.lastCommentAt), desc(wikiDiscussionThreads.id));
+        .orderBy(desc(wikiDiscussionThreads.lastCommentAt), desc(wikiDiscussionThreads.id))
+        .limit(safeLimit);
 
     let openCount = 0;
     let resolvedCount = 0;

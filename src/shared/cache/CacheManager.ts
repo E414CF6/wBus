@@ -30,6 +30,7 @@ export class CacheManager<T> {
     private readonly defaultTtlMs: number | null;
     private readonly storagePrefix: string | null;
     private readonly maxStorageEntries: number;
+    private storageKeyIndex: Set<string> | null = null;
 
     /**
      * Create a new cache manager
@@ -133,7 +134,12 @@ export class CacheManager<T> {
      * If a request is pending, return the pending promise
      * Otherwise, execute the fetch function and cache the result
      */
-    async getOrFetch(key: string, fetchFn: () => Promise<T>, customTtlMs?: number): Promise<T> {
+    async getOrFetch(
+        key: string,
+        fetchFn: () => Promise<T>,
+        customTtlMs?: number,
+        shouldCache?: (data: T) => boolean
+    ): Promise<T> {
         // Return cached data if available and valid
         const cached = this.get(key);
         if (cached !== null) {
@@ -149,7 +155,9 @@ export class CacheManager<T> {
         // Create a new request
         const promise = fetchFn()
             .then((data) => {
-                this.set(key, data, customTtlMs);
+                if (!shouldCache || shouldCache(data)) {
+                    this.set(key, data, customTtlMs);
+                }
                 return data;
             })
             .finally(() => {
@@ -201,6 +209,27 @@ export class CacheManager<T> {
         }
     }
 
+    private ensureStorageKeyIndex(): Set<string> {
+        if (this.storageKeyIndex !== null) {
+            return this.storageKeyIndex;
+        }
+        const index = new Set<string>();
+        if (this.storagePrefix && typeof window !== "undefined") {
+            try {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.startsWith(this.storagePrefix)) {
+                        index.add(k);
+                    }
+                }
+            } catch {
+                // Ignore
+            }
+        }
+        this.storageKeyIndex = index;
+        return index;
+    }
+
     private writeToStorage(key: string, value: T, expiresAt: number | null): void {
         if (!this.storagePrefix || typeof window === "undefined") return;
         const storageKey = `${this.storagePrefix}${key}`;
@@ -214,11 +243,13 @@ export class CacheManager<T> {
         try {
             this.pruneStorageIfNeeded(storageKey);
             localStorage.setItem(storageKey, serialized);
+            this.ensureStorageKeyIndex().add(storageKey);
         } catch {
             // QuotaExceededError: evict oldest entries with our prefix and retry once
             try {
                 this.evictOldestStorageEntries(Math.max(1, Math.floor(this.maxStorageEntries / 2)));
                 localStorage.setItem(storageKey, serialized);
+                this.ensureStorageKeyIndex().add(storageKey);
             } catch {
                 // Ignore if still full
             }
@@ -227,43 +258,37 @@ export class CacheManager<T> {
 
     private pruneStorageIfNeeded(incomingStorageKey: string): void {
         if (!this.storagePrefix || typeof window === "undefined") return;
-        try {
-            const matchingKeys: string[] = [];
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (k && k.startsWith(this.storagePrefix) && k !== incomingStorageKey) {
-                    matchingKeys.push(k);
-                }
-            }
-            if (matchingKeys.length >= this.maxStorageEntries) {
-                this.evictOldestStorageEntries(matchingKeys.length - this.maxStorageEntries + 1);
-            }
-        } catch {
-            // Ignore
+        const index = this.ensureStorageKeyIndex();
+        const existingCount = index.has(incomingStorageKey) ? index.size - 1 : index.size;
+        if (existingCount >= this.maxStorageEntries) {
+            this.evictOldestStorageEntries(existingCount - this.maxStorageEntries + 1);
         }
     }
 
     private evictOldestStorageEntries(countToEvict: number): void {
         if (!this.storagePrefix || typeof window === "undefined") return;
         try {
+            const index = this.ensureStorageKeyIndex();
             const entries: Array<{ storageKey: string; timestamp: number }> = [];
             const now = Date.now();
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (!k || !k.startsWith(this.storagePrefix)) continue;
+            for (const k of Array.from(index)) {
                 try {
                     const raw = localStorage.getItem(k);
-                    if (!raw) continue;
+                    if (!raw) {
+                        index.delete(k);
+                        continue;
+                    }
                     const parsed = JSON.parse(raw) as PersistedEnvelope<unknown>;
                     if (parsed.e !== null && now > parsed.e) {
-                        // Immediately remove expired entries
                         localStorage.removeItem(k);
+                        index.delete(k);
                         countToEvict--;
                         continue;
                     }
                     entries.push({storageKey: k, timestamp: parsed.t || 0});
                 } catch {
                     localStorage.removeItem(k);
+                    index.delete(k);
                     countToEvict--;
                 }
             }
@@ -271,6 +296,7 @@ export class CacheManager<T> {
             entries.sort((a, b) => a.timestamp - b.timestamp);
             for (let i = 0; i < Math.min(countToEvict, entries.length); i++) {
                 localStorage.removeItem(entries[i].storageKey);
+                index.delete(entries[i].storageKey);
             }
         } catch {
             // Ignore
@@ -280,7 +306,9 @@ export class CacheManager<T> {
     private removeFromStorage(key: string): void {
         if (!this.storagePrefix || typeof window === "undefined") return;
         try {
-            localStorage.removeItem(`${this.storagePrefix}${key}`);
+            const storageKey = `${this.storagePrefix}${key}`;
+            localStorage.removeItem(storageKey);
+            this.storageKeyIndex?.delete(storageKey);
         } catch {
             // Ignore
         }
@@ -289,14 +317,9 @@ export class CacheManager<T> {
     private clearStorage(): void {
         if (!this.storagePrefix || typeof window === "undefined") return;
         try {
-            const toRemove: string[] = [];
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (k && k.startsWith(this.storagePrefix)) {
-                    toRemove.push(k);
-                }
-            }
+            const toRemove = Array.from(this.ensureStorageKeyIndex());
             for (const k of toRemove) localStorage.removeItem(k);
+            this.storageKeyIndex?.clear();
         } catch {
             // Ignore
         }

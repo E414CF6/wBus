@@ -1,8 +1,7 @@
 import "server-only";
 
-import {createHash} from "crypto";
-import {and, asc, count, desc, eq, gte, ilike, isNotNull, lte, or} from "drizzle-orm";
-import {artifactStore} from "@shared/cache/artifactStore";
+import {and, count, desc, eq, ilike, isNotNull, or} from "drizzle-orm";
+import {isWikiAdminAuthorized} from "@shared/api/adminAuth";
 import {distributedCache} from "@shared/cache/distributedCache";
 import {UI_TEXT} from "@shared/config/locale";
 import {
@@ -12,34 +11,48 @@ import {
     wikiDiscussionThreads,
     type WikiPageRow,
     wikiPages,
-    type WikiRevisionRow,
     wikiRevisions,
 } from "@shared/db";
-import {applyWikiDelta, computeWikiDelta, shouldStoreCheckpoint,} from "./lib/wikiDelta";
+import {computeWikiDelta, shouldStoreCheckpoint} from "./lib/wikiDelta";
 import {computeWikiDiffStats, hasWikiContentChanged} from "./lib/wikiDiff";
-import {extractWikiStructuredCounts, mergeStructuredBlocksIntoMarkdown} from "./lib/wikiMarkdown";
-import {DEFAULT_WIKI_PIN_COLOR, isValidWikiSlug, normalizeWikiSlug, WikiPageDocumentSchema,} from "./schemas";
+import {extractWikiStructuredCounts} from "./lib/wikiMarkdown";
+import {DEFAULT_WIKI_PIN_COLOR, isValidWikiSlug, normalizeWikiSlug} from "./schemas";
 import type {
-    WikiBoardingStop,
     WikiEditorInfo,
     WikiIndexData,
-    WikiLinkedRoute,
     WikiPageDocument,
     WikiPageSummary,
     WikiPinColor,
     WikiRecentChangeItem,
     WikiRevision,
     WikiRevisionMeta,
-    WikiShuttleBlock,
 } from "./types";
+import {WikiServiceError} from "./wikiErrors";
+import {
+    _resetWikiBootstrapForTests,
+    ensureLegacyMigrated,
+    migrateSingleSlugFromBlob,
+} from "./wikiLegacyMigration";
+import {enforceWikiRateLimit, hashEditorIp, resolveEditorInfo} from "./wikiRateLimit";
+import {reconstructRevision, rowToDocument, rowToRevisionMeta} from "./wikiRevisionStore";
+import {WikiPageDocumentSchema} from "./schemas";
+
+export {
+    _resetWikiBootstrapForTests,
+    enforceWikiRateLimit,
+    hashEditorIp,
+    isWikiAdminAuthorized,
+    resolveEditorInfo,
+    WikiServiceError,
+};
 
 const REDIS_PAGE_PREFIX = "wiki:page:";
 const REDIS_INDEX_PINS_KEY = "wiki:index:pins:v1";
 const REDIS_INDEX_DEFAULT_KEY = "wiki:index:default:v1";
-const REDIS_MIGRATED_KEY = "wiki:migrated:v1";
-const REDIS_RATE_PREFIX = "wiki:ratelimit:";
 const REDIS_CACHE_TTL_SECONDS = 3600;
 const REDIS_INDEX_TTL_SECONDS = 300;
+const DEFAULT_LIST_LIMIT = 24;
+const MAX_LIST_LIMIT = 100;
 
 async function invalidateWikiIndexCaches(): Promise<void> {
     await Promise.all([
@@ -48,154 +61,8 @@ async function invalidateWikiIndexCaches(): Promise<void> {
     ]);
 }
 
-const BLOB_PAGE_PREFIX = "wiki/pages";
-const BLOB_REVISION_PREFIX = "wiki/revisions";
-const BLOB_INDEX_KEY = "wiki/index.json";
-
-const EDIT_LIMIT_PER_MIN = 4;
-const EDIT_LIMIT_PER_10MIN = 15;
-const CREATE_LIMIT_PER_HOUR = 5;
-const DISCUSSION_LIMIT_PER_MIN = 5;
-const DISCUSSION_LIMIT_PER_10MIN = 25;
-const DEFAULT_LIST_LIMIT = 24;
-const MAX_LIST_LIMIT = 100;
-
-// Local in-memory fallback rate limiter when Redis is not configured
-const localRateBuckets = new Map<string, { count: number; expiresAt: number }>();
-
-let bootstrapPromise: Promise<void> | null = null;
-
-export function _resetWikiBootstrapForTests(): void {
-    bootstrapPromise = null;
-}
-
-export class WikiServiceError extends Error {
-    status: number;
-    payload?: unknown;
-
-    constructor(message: string, status: number, payload?: unknown) {
-        super(message);
-        this.name = "WikiServiceError";
-        this.status = status;
-        this.payload = payload;
-    }
-}
-
-export function hashEditorIp(rawIp: string): string {
-    const salt = process.env.CRON_SECRET || process.env.ADMIN_KEY || "wbus-wiki-salt";
-    return createHash("sha256").update(`${salt}:${rawIp}`).digest("hex").slice(0, 12);
-}
-
-export function resolveEditorInfo(rawNickname: string | undefined, rawIp: string): WikiEditorInfo {
-    const editorId = hashEditorIp(rawIp || "anonymous");
-    const trimmed = (rawNickname || "").trim().slice(0, 24);
-    return {
-        nickname: trimmed || `${UI_TEXT.WIKI.STORE_ERRORS.ANONYMOUS_NICKNAME_PREFIX}${editorId.slice(0, 4)}`,
-        editorId,
-    };
-}
-
-export function isWikiAdminAuthorized(authHeader: string | null): boolean {
-    const secret = process.env.ADMIN_KEY?.trim() || process.env.CRON_SECRET?.trim();
-    if (!secret) {
-        return process.env.NODE_ENV === "development";
-    }
-    return authHeader === `Bearer ${secret}`;
-}
-
-async function checkRateBucket(
-    bucketKey: string,
-    limit: number,
-    windowSeconds: number
-): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
-    const redisCount = await distributedCache.incrWithWindow(bucketKey, windowSeconds);
-    if (redisCount !== null) {
-        return {
-            allowed: redisCount <= limit,
-            retryAfterSeconds: redisCount <= limit ? 0 : windowSeconds,
-        };
-    }
-
-    const now = Date.now();
-    const existing = localRateBuckets.get(bucketKey);
-    if (!existing || existing.expiresAt <= now) {
-        localRateBuckets.set(bucketKey, {
-            count: 1,
-            expiresAt: now + windowSeconds * 1000,
-        });
-        return {allowed: true, retryAfterSeconds: 0};
-    }
-
-    existing.count += 1;
-    if (existing.count > limit) {
-        return {
-            allowed: false,
-            retryAfterSeconds: Math.max(1, Math.ceil((existing.expiresAt - now) / 1000)),
-        };
-    }
-    return {allowed: true, retryAfterSeconds: 0};
-}
-
-export async function enforceWikiRateLimit(
-    editorId: string,
-    action: "edit" | "create" | "revert" | "discussion"
-): Promise<void> {
-    if (action === "create") {
-        const res = await checkRateBucket(
-            `${REDIS_RATE_PREFIX}create:${editorId}`,
-            CREATE_LIMIT_PER_HOUR,
-            3600
-        );
-        if (!res.allowed) {
-            throw new WikiServiceError(
-                UI_TEXT.WIKI.STORE_ERRORS.RATE_LIMIT_CREATE,
-                429,
-                {retryAfter: res.retryAfterSeconds}
-            );
-        }
-        return;
-    }
-
-    const perMinLimit = action === "discussion" ? DISCUSSION_LIMIT_PER_MIN : EDIT_LIMIT_PER_MIN;
-    const per10MinLimit = action === "discussion" ? DISCUSSION_LIMIT_PER_10MIN : EDIT_LIMIT_PER_10MIN;
-    const [minRes, tenMinRes] = await Promise.all([
-        checkRateBucket(`${REDIS_RATE_PREFIX}${action}:1m:${editorId}`, perMinLimit, 60),
-        checkRateBucket(`${REDIS_RATE_PREFIX}${action}:10m:${editorId}`, per10MinLimit, 600),
-    ]);
-
-    if (!minRes.allowed || !tenMinRes.allowed) {
-        const retryAfter = Math.max(minRes.retryAfterSeconds, tenMinRes.retryAfterSeconds, 30);
-        const msg =
-            action === "discussion"
-                ? UI_TEXT.WIKI.STORE_ERRORS.RATE_LIMIT_DISCUSSION
-                : UI_TEXT.WIKI.STORE_ERRORS.RATE_LIMIT_EDIT;
-        throw new WikiServiceError(msg, 429, {retryAfter});
-    }
-}
-
 function escapeLikePattern(raw: string): string {
     return raw.replace(/[\\%_]/g, "\\$&");
-}
-
-function rowToDocument(row: WikiPageRow): WikiPageDocument {
-    const hasCoords = typeof row.lat === "number" && typeof row.lng === "number";
-    return {
-        slug: row.slug,
-        title: row.slug,
-        subtitle: row.subtitle,
-        pinColor: row.pinColor ?? DEFAULT_WIKI_PIN_COLOR,
-        ...(hasCoords ? {lat: row.lat as number, lng: row.lng as number} : {}),
-        tags: row.tags ?? [],
-        version: row.version,
-        createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
-        updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : String(row.updatedAt),
-        lastEditor: {
-            nickname: row.lastEditorNickname,
-            editorId: row.lastEditorId,
-        },
-        isProtected: row.isProtected,
-        markdownBody: row.markdownBody,
-    };
 }
 
 function rowToSummary(row: WikiPageRow): WikiPageSummary {
@@ -220,27 +87,9 @@ function rowToSummary(row: WikiPageRow): WikiPageSummary {
     };
 }
 
-function rowToRevisionMeta(row: WikiRevisionRow): WikiRevisionMeta {
-    return {
-        slug: row.slug,
-        version: row.version,
-        baseVersion: row.baseVersion,
-        summary: row.summary,
-        editor: {
-            nickname: row.editorNickname,
-            editorId: row.editorId,
-        },
-        createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
-        diffStats: row.diffStats,
-    };
-}
-
 export function requireDb(): WikiDatabase {
     if (!isDatabaseConfigured()) {
-        throw new WikiServiceError(
-            UI_TEXT.WIKI.STORE_ERRORS.DB_NOT_CONFIGURED,
-            503
-        );
+        throw new WikiServiceError(UI_TEXT.WIKI.STORE_ERRORS.DB_NOT_CONFIGURED, 503);
     }
     return getDb();
 }
@@ -254,284 +103,8 @@ function isPgUniqueViolation(err: unknown): boolean {
     );
 }
 
-async function readBlobRevisionsForSlug(slug: string): Promise<WikiRevision[]> {
-    const revIndexRes = await artifactStore
-        .getJson<WikiRevisionMeta[]>(`${BLOB_REVISION_PREFIX}/${slug}/index.json`, {
-            bypassTmp: true,
-        })
-        .catch(() => null);
-
-    if (!revIndexRes?.data?.length) return [];
-
-    const revs = await Promise.all(
-        revIndexRes.data.map((meta) =>
-            artifactStore
-                .getJson<WikiRevision>(`${BLOB_REVISION_PREFIX}/${slug}/v${meta.version}.json`, {
-                    bypassTmp: true,
-                })
-                .then((res) => res?.data ?? null)
-                .catch(() => null)
-        )
-    );
-
-    return revs
-        .filter((r): r is WikiRevision => r !== null)
-        .sort((a, b) => a.version - b.version);
-}
-
-/**
- * Idempotently imports a page (from legacy Vercel Blob) into Postgres.
- */
-async function importDocumentIntoDb(
-    db: WikiDatabase,
-    doc: WikiPageDocument,
-    revisions: WikiRevision[]
-): Promise<WikiPageDocument | null> {
-    await db.transaction(async (tx) => {
-        await tx
-            .insert(wikiPages)
-            .values({
-                slug: doc.slug,
-                subtitle: doc.subtitle,
-                pinColor: doc.pinColor ?? DEFAULT_WIKI_PIN_COLOR,
-                lat: doc.lat ?? null,
-                lng: doc.lng ?? null,
-                tags: doc.tags,
-                tagsText: doc.tags.join(" "),
-                version: doc.version,
-                isProtected: Boolean(doc.isProtected),
-                pinned: false,
-                lastEditorNickname: doc.lastEditor.nickname,
-                lastEditorId: doc.lastEditor.editorId,
-                markdownBody: doc.markdownBody,
-                createdAt: new Date(doc.createdAt),
-                updatedAt: new Date(doc.updatedAt),
-            })
-            .onConflictDoNothing({target: wikiPages.slug});
-
-        const revList: WikiRevision[] =
-            revisions.length > 0
-                ? revisions
-                : [
-                    {
-                        slug: doc.slug,
-                        version: doc.version,
-                        baseVersion: Math.max(0, doc.version - 1),
-                        summary: UI_TEXT.WIKI.STORE_ERRORS.INITIAL_SUMMARY,
-                        editor: doc.lastEditor,
-                        createdAt: doc.updatedAt,
-                        diffStats: computeWikiDiffStats(null, doc),
-                        snapshot: doc,
-                    },
-                ];
-
-        let previousDoc: WikiPageDocument | null = null;
-        for (const rev of revList) {
-            const isCp = shouldStoreCheckpoint(rev.version);
-            const delta = !isCp && previousDoc ? computeWikiDelta(previousDoc, rev.snapshot) : null;
-
-            await tx
-                .insert(wikiRevisions)
-                .values({
-                    slug: rev.slug,
-                    version: rev.version,
-                    baseVersion: rev.baseVersion,
-                    summary: rev.summary,
-                    editorNickname: rev.editor.nickname,
-                    editorId: rev.editor.editorId,
-                    diffStats: rev.diffStats,
-                    isCheckpoint: isCp || !previousDoc,
-                    snapshot: isCp || !previousDoc ? rev.snapshot : null,
-                    delta,
-                    createdAt: new Date(rev.createdAt),
-                })
-                .onConflictDoNothing();
-
-            previousDoc = rev.snapshot;
-        }
-    });
-
-    const rows = await db
-        .select()
-        .from(wikiPages)
-        .where(eq(wikiPages.slug, doc.slug))
-        .limit(1);
-
-    return rows[0] ? rowToDocument(rows[0]) : null;
-}
-
 function resolveCanonicalSlug(rawSlug: string): string {
     return rawSlug.trim();
-}
-
-type LegacyBlobDocument = WikiPageDocument & {
-    linkedRoutes?: WikiLinkedRoute[];
-    shuttle?: WikiShuttleBlock | null;
-    boardingStops?: WikiBoardingStop[];
-};
-
-function normalizeBlobDocument(raw: LegacyBlobDocument): WikiPageDocument {
-    return {
-        ...raw,
-        markdownBody: mergeStructuredBlocksIntoMarkdown(raw.markdownBody, {
-            linkedRoutes: raw.linkedRoutes,
-            shuttle: raw.shuttle,
-            boardingStops: raw.boardingStops,
-        }),
-    };
-}
-
-async function migrateSingleSlugFromBlob(
-    db: WikiDatabase,
-    slug: string
-): Promise<WikiPageDocument | null> {
-    const blobPageRes = await artifactStore
-        .getJson<LegacyBlobDocument>(`${BLOB_PAGE_PREFIX}/${slug}.json`, {bypassTmp: true})
-        .catch(() => null);
-
-    if (blobPageRes?.data) {
-        const normalized = normalizeBlobDocument(blobPageRes.data);
-        const parsed = WikiPageDocumentSchema.safeParse(normalized);
-        if (parsed.success) {
-            const blobRevs = (await readBlobRevisionsForSlug(slug)).map((rev) => ({
-                ...rev,
-                snapshot: normalizeBlobDocument(rev.snapshot as LegacyBlobDocument),
-            }));
-            return importDocumentIntoDb(db, parsed.data, blobRevs);
-        }
-    }
-
-    return null;
-}
-
-async function ensureLegacyMigrated(db: WikiDatabase): Promise<void> {
-    if (bootstrapPromise) {
-        return bootstrapPromise;
-    }
-
-    bootstrapPromise = (async () => {
-        const migratedCached = await distributedCache.get<boolean>(REDIS_MIGRATED_KEY, 250).catch(() => null);
-        if (migratedCached === true) {
-            return;
-        }
-
-        const existingRows = await db
-            .select({
-                slug: wikiPages.slug,
-            })
-            .from(wikiPages)
-            .limit(1);
-        if (existingRows.length > 0) {
-            void distributedCache.set(REDIS_MIGRATED_KEY, true, 7 * 86400).catch(() => false);
-            return;
-        }
-
-        const blobIndex = await artifactStore
-            .getJson<WikiIndexData>(BLOB_INDEX_KEY, {bypassTmp: true})
-            .catch(() => null);
-        const blobSlugs = (blobIndex?.data?.pages ?? []).map((p) => p.slug);
-        for (const candidateSlug of blobSlugs) {
-            await migrateSingleSlugFromBlob(db, candidateSlug);
-        }
-        void distributedCache.set(REDIS_MIGRATED_KEY, true, 7 * 86400).catch(() => false);
-    })().catch((err) => {
-        bootstrapPromise = null;
-        throw err;
-    });
-
-    return bootstrapPromise;
-}
-
-type DbExecutor = Pick<WikiDatabase, "select">;
-
-async function reconstructRevision(
-    executor: DbExecutor,
-    slug: string,
-    targetVersion: number,
-    isProtected?: boolean
-): Promise<WikiRevision | null> {
-    const targetRows = await executor
-        .select()
-        .from(wikiRevisions)
-        .where(and(eq(wikiRevisions.slug, slug), eq(wikiRevisions.version, targetVersion)))
-        .limit(1);
-
-    const targetRow = targetRows[0];
-    if (!targetRow) return null;
-
-    if (targetRow.isCheckpoint && targetRow.snapshot) {
-        return {
-            ...rowToRevisionMeta(targetRow),
-            snapshot: {
-                ...targetRow.snapshot,
-                ...(isProtected !== undefined ? {isProtected} : {}),
-            },
-        };
-    }
-
-    // Locate the nearest prior checkpoint <= targetVersion
-    const checkpointRows = await executor
-        .select({version: wikiRevisions.version})
-        .from(wikiRevisions)
-        .where(
-            and(
-                eq(wikiRevisions.slug, slug),
-                lte(wikiRevisions.version, targetVersion),
-                eq(wikiRevisions.isCheckpoint, true)
-            )
-        )
-        .orderBy(desc(wikiRevisions.version))
-        .limit(1);
-
-    const startVersion = checkpointRows[0]?.version ?? 1;
-
-    const chainRows = await executor
-        .select()
-        .from(wikiRevisions)
-        .where(
-            and(
-                eq(wikiRevisions.slug, slug),
-                gte(wikiRevisions.version, startVersion),
-                lte(wikiRevisions.version, targetVersion)
-            )
-        )
-        .orderBy(asc(wikiRevisions.version));
-
-    if (chainRows.length === 0) return null;
-
-    let currentDoc: WikiPageDocument | null = null;
-    for (const row of chainRows) {
-        if (row.snapshot) {
-            currentDoc = row.snapshot;
-        } else if (currentDoc && row.delta) {
-            currentDoc = applyWikiDelta(currentDoc, row.delta, {
-                version: row.version,
-                editor: {
-                    nickname: row.editorNickname,
-                    editorId: row.editorId,
-                },
-                createdAt:
-                    row.createdAt instanceof Date
-                        ? row.createdAt.toISOString()
-                        : String(row.createdAt),
-                isProtected,
-            });
-        } else {
-            return null;
-        }
-    }
-
-    if (!currentDoc) return null;
-
-    return {
-        ...rowToRevisionMeta(targetRow),
-        snapshot: {
-            ...currentDoc,
-            slug,
-            title: currentDoc.title || slug,
-            ...(isProtected !== undefined ? {isProtected} : {}),
-        },
-    };
 }
 
 export async function getWikiPage(slug: string): Promise<WikiPageDocument | null> {
@@ -747,16 +320,6 @@ export async function createWikiPage(input: {
 
     try {
         await db.transaction(async (tx) => {
-            const existing = await tx
-                .select({slug: wikiPages.slug})
-                .from(wikiPages)
-                .where(eq(wikiPages.slug, slug))
-                .limit(1);
-
-            if (existing.length > 0) {
-                throw new WikiServiceError(UI_TEXT.WIKI.STORE_ERRORS.SLUG_EXISTS, 409);
-            }
-
             await tx.insert(wikiPages).values({
                 slug,
                 subtitle: doc.subtitle,
@@ -850,10 +413,7 @@ export async function saveWikiPageEdit(input: {
         const current = rowToDocument(currentRow);
 
         if (current.isProtected && !input.isAdmin) {
-            throw new WikiServiceError(
-                UI_TEXT.WIKI.STORE_ERRORS.PROTECTED_EDIT,
-                403
-            );
+            throw new WikiServiceError(UI_TEXT.WIKI.STORE_ERRORS.PROTECTED_EDIT, 403);
         }
 
         if (input.baseVersion !== current.version) {
@@ -1054,7 +614,6 @@ export async function getWikiRevision(slug: string, version: number): Promise<Wi
     }
 
     const db = getDb();
-    // Ensure legacy Blob/slug is migrated if this is the very first request
     const page = await getWikiPage(normalized);
     const targetSlug = page?.slug ?? normalized;
     return reconstructRevision(db, targetSlug, version, page?.isProtected);
@@ -1157,7 +716,6 @@ export async function revertWikiPage(input: {
             throw new WikiServiceError(UI_TEXT.WIKI.STORE_ERRORS.CONCURRENT_CONFLICT, 409);
         }
 
-        // Always persist full checkpoint on revert for fast recovery chains
         await tx.insert(wikiRevisions).values({
             slug,
             version: nextVersion,
@@ -1256,10 +814,7 @@ export async function updateWikiPinMeta(input: {
 
         const current = rowToDocument(lockedRows[0]);
         if (current.isProtected && !input.isAdmin) {
-            throw new WikiServiceError(
-                UI_TEXT.WIKI.STORE_ERRORS.PROTECTED_PIN,
-                403
-            );
+            throw new WikiServiceError(UI_TEXT.WIKI.STORE_ERRORS.PROTECTED_PIN, 403);
         }
 
         if (input.baseVersion !== current.version) {
@@ -1363,7 +918,11 @@ export async function deleteWikiPage(slug: string): Promise<void> {
         .where(eq(wikiPages.slug, normalized))
         .limit(1);
 
-    if (existing[0]?.pinned) {
+    if (!existing[0]) {
+        throw new WikiServiceError(UI_TEXT.WIKI.STORE_ERRORS.NOT_FOUND, 404);
+    }
+
+    if (existing[0].pinned) {
         throw new WikiServiceError(UI_TEXT.WIKI.STORE_ERRORS.PINNED_DELETE_FORBIDDEN, 400);
     }
 

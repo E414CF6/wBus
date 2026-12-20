@@ -16,80 +16,138 @@ export function computeLineDiff(beforeText: string, afterText: string): WikiLine
     const a = (beforeText || "").replace(/\r\n/g, "\n").split("\n");
     const b = (afterText || "").replace(/\r\n/g, "\n").split("\n");
 
-    const m = a.length;
-    const n = b.length;
+    const totalA = a.length;
+    const totalB = b.length;
 
-    // Guard against huge quadratic DP matrices
-    if (m * n > 250_000) {
-        const result: WikiLineDiffEntry[] = [];
-        const maxLen = Math.max(m, n);
-        for (let idx = 0; idx < maxLen; idx++) {
-            const oldL = idx < m ? a[idx] : undefined;
-            const newL = idx < n ? b[idx] : undefined;
-            if (oldL === newL && oldL !== undefined) {
-                result.push({type: "equal", line: oldL, oldLineNumber: idx + 1, newLineNumber: idx + 1});
-            } else {
-                if (oldL !== undefined) {
-                    result.push({type: "remove", line: oldL, oldLineNumber: idx + 1, newLineNumber: null});
-                }
-                if (newL !== undefined) {
-                    result.push({type: "add", line: newL, oldLineNumber: null, newLineNumber: idx + 1});
-                }
-            }
-        }
-        return result;
+    // Trim matching prefix/suffix first so large documents with localized edits use minimal DP tables
+    let prefix = 0;
+    while (prefix < totalA && prefix < totalB && a[prefix] === b[prefix]) {
+        prefix++;
     }
 
-    const dp: number[][] = Array.from({length: m + 1}, () => new Array<number>(n + 1).fill(0));
-    for (let i = m - 1; i >= 0; i--) {
-        for (let j = n - 1; j >= 0; j--) {
-            if (a[i] === b[j]) {
-                dp[i][j] = dp[i + 1][j + 1] + 1;
-            } else {
-                dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-            }
-        }
+    let suffix = 0;
+    while (
+        suffix < totalA - prefix &&
+        suffix < totalB - prefix &&
+        a[totalA - 1 - suffix] === b[totalB - 1 - suffix]
+    ) {
+        suffix++;
     }
+
+    const midA = a.slice(prefix, totalA - suffix);
+    const midB = b.slice(prefix, totalB - suffix);
+    const m = midA.length;
+    const n = midB.length;
 
     const entries: WikiLineDiffEntry[] = [];
-    let i = 0;
-    let j = 0;
-    while (i < m && j < n) {
-        if (a[i] === b[j]) {
-            entries.push({
-                type: "equal",
-                line: a[i],
-                oldLineNumber: i + 1,
-                newLineNumber: j + 1,
-            });
-            i++;
-            j++;
-        } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+    for (let p = 0; p < prefix; p++) {
+        entries.push({type: "equal", line: a[p], oldLineNumber: p + 1, newLineNumber: p + 1});
+    }
+
+    // Guard against huge quadratic DP matrices on the changed middle window
+    if (m * n > 250_000) {
+        const maxLen = Math.max(m, n);
+        for (let idx = 0; idx < maxLen; idx++) {
+            const oldL = idx < m ? midA[idx] : undefined;
+            const newL = idx < n ? midB[idx] : undefined;
+            if (oldL === newL && oldL !== undefined) {
+                entries.push({
+                    type: "equal",
+                    line: oldL,
+                    oldLineNumber: prefix + idx + 1,
+                    newLineNumber: prefix + idx + 1,
+                });
+            } else {
+                if (oldL !== undefined) {
+                    entries.push({
+                        type: "remove",
+                        line: oldL,
+                        oldLineNumber: prefix + idx + 1,
+                        newLineNumber: null,
+                    });
+                }
+                if (newL !== undefined) {
+                    entries.push({
+                        type: "add",
+                        line: newL,
+                        oldLineNumber: null,
+                        newLineNumber: prefix + idx + 1,
+                    });
+                }
+            }
+        }
+    } else if (m > 0 || n > 0) {
+        const dp: number[][] = Array.from({length: m + 1}, () => new Array<number>(n + 1).fill(0));
+        for (let i = m - 1; i >= 0; i--) {
+            for (let j = n - 1; j >= 0; j--) {
+                if (midA[i] === midB[j]) {
+                    dp[i][j] = dp[i + 1][j + 1] + 1;
+                } else {
+                    dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+                }
+            }
+        }
+
+        let i = 0;
+        let j = 0;
+        while (i < m && j < n) {
+            if (midA[i] === midB[j]) {
+                entries.push({
+                    type: "equal",
+                    line: midA[i],
+                    oldLineNumber: prefix + i + 1,
+                    newLineNumber: prefix + j + 1,
+                });
+                i++;
+                j++;
+            } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+                entries.push({
+                    type: "remove",
+                    line: midA[i],
+                    oldLineNumber: prefix + i + 1,
+                    newLineNumber: null,
+                });
+                i++;
+            } else {
+                entries.push({
+                    type: "add",
+                    line: midB[j],
+                    oldLineNumber: null,
+                    newLineNumber: prefix + j + 1,
+                });
+                j++;
+            }
+        }
+
+        while (i < m) {
             entries.push({
                 type: "remove",
-                line: a[i],
-                oldLineNumber: i + 1,
+                line: midA[i],
+                oldLineNumber: prefix + i + 1,
                 newLineNumber: null,
             });
             i++;
-        } else {
+        }
+        while (j < n) {
             entries.push({
                 type: "add",
-                line: b[j],
+                line: midB[j],
                 oldLineNumber: null,
-                newLineNumber: j + 1,
+                newLineNumber: prefix + j + 1,
             });
             j++;
         }
     }
 
-    while (i < m) {
-        entries.push({type: "remove", line: a[i], oldLineNumber: i + 1, newLineNumber: null});
-        i++;
-    }
-    while (j < n) {
-        entries.push({type: "add", line: b[j], oldLineNumber: null, newLineNumber: j + 1});
-        j++;
+    for (let s = 0; s < suffix; s++) {
+        const oldIdx = totalA - suffix + s;
+        const newIdx = totalB - suffix + s;
+        entries.push({
+            type: "equal",
+            line: a[oldIdx],
+            oldLineNumber: oldIdx + 1,
+            newLineNumber: newIdx + 1,
+        });
     }
 
     return entries;

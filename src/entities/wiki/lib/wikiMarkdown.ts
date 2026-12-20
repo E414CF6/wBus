@@ -173,7 +173,32 @@ function parseCustomWikiToken(inner: string): WikiInlineNode | null {
 
 function splitTableRow(line: string): string[] {
     const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
-    return trimmed.split("|").map((cell) => cell.trim());
+    const cells: string[] = [];
+    let current = "";
+    let inInlineCode = false;
+
+    for (let i = 0; i < trimmed.length; i++) {
+        const ch = trimmed[i];
+        if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
+            current += "|";
+            i += 1;
+            continue;
+        }
+        if (ch === "`") {
+            inInlineCode = !inInlineCode;
+            current += ch;
+            continue;
+        }
+        if (ch === "|" && !inInlineCode) {
+            cells.push(current.trim());
+            current = "";
+            continue;
+        }
+        current += ch;
+    }
+
+    cells.push(current.trim());
+    return cells;
 }
 
 function isTableSeparator(line: string): boolean {
