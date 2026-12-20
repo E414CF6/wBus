@@ -135,7 +135,7 @@ src/
 │   │   ├── schedule/             # Route schedule metadata & refresh endpoint
 │   │   ├── stops/nearby/         # Coordinate-based spatial search for nearby bus stops
 │   │   └── wiki/                 # Collaborative map-pin Wiki pages, revisions, pins & discussions
-│   ├── wiki/[slug]/              # Shareable standalone Wiki article view
+│   ├── wiki/[slug]/              # Legacy redirect to the in-map Wiki modal (`/?wiki=<slug>`)
 │   ├── privacy/ & terms/         # Legal & privacy policy pages
 │   ├── globals.css               # Tailwind CSS 4 theme tokens, MapLibre styles & global utilities
 │   ├── layout.tsx                # Root layout (metadata, theme & global providers)

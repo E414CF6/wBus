@@ -62,7 +62,7 @@ export default function Map({
                                 children,
                             }: MapProps) {
     const mapRef = useRef<MapRef>(null);
-    const {setMap} = useAppMapContext();
+    const {map, setMap} = useAppMapContext();
     const {settings} = useAppSettings();
     const {deselectStop} = useMapUIActions();
     const readyOnceRef = useRef(false);
@@ -153,7 +153,7 @@ export default function Map({
 
     // Keep base-map POI density & 3D building visibility synced across settings & theme switches
     useEffect(() => {
-        const mapInstance = mapRef.current?.getMap();
+        const mapInstance = map?.getMap() ?? mapRef.current?.getMap();
         if (!mapInstance) return;
 
         const syncMapDetails = () => {
@@ -170,7 +170,7 @@ export default function Map({
         return () => {
             mapInstance.off("style.load", syncMapDetails);
         };
-    }, [settings.poiDisplayMode, settings.show3dBuildings, resolvedTheme]);
+    }, [map, settings.poiDisplayMode, settings.show3dBuildings, resolvedTheme]);
 
     // Safety timeout in case onLoad is delayed or interrupted
     useEffect(() => {
@@ -193,38 +193,40 @@ export default function Map({
         };
     }, [setMap]);
 
-    // Set Korean title / aria-label on the GeolocateControl & NavigationControl buttons
+    // Set Korean title / aria-label on GeolocateControl & NavigationControl buttons
     useEffect(() => {
+        const container = map?.getMap()?.getContainer() ?? mapRef.current?.getMap()?.getContainer();
+        if (!container) return;
+
+        const applyLabel = (selector: string, label: string) => {
+            const btn = container.querySelector<HTMLButtonElement>(selector);
+            if (!btn) return;
+            if (btn.getAttribute("title") !== label) {
+                btn.setAttribute("title", label);
+            }
+            if (btn.getAttribute("aria-label") !== label) {
+                btn.setAttribute("aria-label", label);
+            }
+        };
+
         const updateControlAriaLabels = () => {
-            const geolocateBtn = document.querySelector<HTMLButtonElement>(".maplibregl-ctrl-geolocate");
-            if (geolocateBtn) {
-                geolocateBtn.setAttribute("title", UI_TEXT.MAP.GEOLOCATE_TITLE);
-                geolocateBtn.setAttribute("aria-label", UI_TEXT.MAP.GEOLOCATE_TITLE);
-            }
-            const zoomInBtn = document.querySelector<HTMLButtonElement>(".maplibregl-ctrl-zoom-in");
-            if (zoomInBtn) {
-                zoomInBtn.setAttribute("title", UI_TEXT.MAP.ZOOM_IN_TITLE);
-                zoomInBtn.setAttribute("aria-label", UI_TEXT.MAP.ZOOM_IN_TITLE);
-            }
-            const zoomOutBtn = document.querySelector<HTMLButtonElement>(".maplibregl-ctrl-zoom-out");
-            if (zoomOutBtn) {
-                zoomOutBtn.setAttribute("title", UI_TEXT.MAP.ZOOM_OUT_TITLE);
-                zoomOutBtn.setAttribute("aria-label", UI_TEXT.MAP.ZOOM_OUT_TITLE);
-            }
-            const compassBtn = document.querySelector<HTMLButtonElement>(".maplibregl-ctrl-compass");
-            if (compassBtn) {
-                compassBtn.setAttribute("title", UI_TEXT.MAP.COMPASS_TITLE);
-                compassBtn.setAttribute("aria-label", UI_TEXT.MAP.COMPASS_TITLE);
-            }
-            const attribCtrl = document.querySelector<HTMLElement>(".maplibregl-ctrl-attrib.maplibregl-compact-show");
+            applyLabel(".maplibregl-ctrl-geolocate", UI_TEXT.MAP.GEOLOCATE_TITLE);
+            applyLabel(".maplibregl-ctrl-zoom-in", UI_TEXT.MAP.ZOOM_IN_TITLE);
+            applyLabel(".maplibregl-ctrl-zoom-out", UI_TEXT.MAP.ZOOM_OUT_TITLE);
+            applyLabel(".maplibregl-ctrl-compass", UI_TEXT.MAP.COMPASS_TITLE);
+            const attribCtrl = container.querySelector<HTMLElement>(".maplibregl-ctrl-attrib.maplibregl-compact-show");
             if (attribCtrl) {
                 attribCtrl.classList.remove("maplibregl-compact-show");
             }
         };
+
         updateControlAriaLabels();
-        const timer = setTimeout(updateControlAriaLabels, 600);
-        return () => clearTimeout(timer);
-    }, []);
+        const observer = new MutationObserver(() => {
+            updateControlAriaLabels();
+        });
+        observer.observe(container, {childList: true, subtree: true});
+        return () => observer.disconnect();
+    }, [map, settings.showMapControls]);
 
     return (
         <div className="absolute inset-0 w-full h-full overflow-hidden">

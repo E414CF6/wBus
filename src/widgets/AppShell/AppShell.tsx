@@ -18,6 +18,7 @@ import {isWeekend} from "@shared/utils/time";
 import {markModalReplacing} from "@shared/ui";
 import {isDesktopViewport} from "@shared/ui/useIsDesktop";
 import {BottomNav} from "@widgets/BottomNav";
+import {MapErrorBoundary} from "@widgets/MapContainer/ui/MapErrorBoundary";
 import {MapPoiBottomSheet} from "@widgets/MapContainer/ui/MapPoiBottomSheet";
 import type {SelectedMapPoi} from "@widgets/MapContainer/lib/poiLayerUtils";
 import {useWikiPinWorkspace, WikiWorkspaceOverlay} from "@widgets/WikiWorkspace";
@@ -43,11 +44,100 @@ const YonseiTimetableWidget = dynamic(() => import("@widgets/YonseiTimetableWidg
     ssr: false,
 });
 
+function LiveBusHeaderContainer({
+    activeRoute,
+    allRoutes,
+    currentCityCode,
+    selectedVariantId,
+    onSelectRoute,
+    onSelectVariant,
+    onOpenScheduleModal,
+    enabled,
+}: {
+    activeRoute: string;
+    allRoutes: string[];
+    currentCityCode: string;
+    selectedVariantId: string | null;
+    onSelectRoute: (route: string, cityCode?: string) => void;
+    onSelectVariant: (variantId: string | null) => void;
+    onOpenScheduleModal: (targetRouteOrDoc?: string, location?: "origin" | "dest") => void;
+    enabled: boolean;
+}) {
+    const liveBusData = useLiveBusList(activeRoute, enabled, currentCityCode);
+    return (
+        <MapRouteHeader
+            selectedRoute={activeRoute}
+            onSelectRoute={onSelectRoute}
+            runningBuses={liveBusData.busList}
+            allRoutes={allRoutes}
+            connectionStatus={liveBusData.connectionStatus}
+            hasFetched={liveBusData.hasFetched}
+            isDegraded={liveBusData.isDegraded}
+            onReconnect={liveBusData.reconnect}
+            selectedVariantId={selectedVariantId}
+            onSelectVariant={onSelectVariant}
+            onOpenScheduleModal={onOpenScheduleModal}
+            enabled={enabled}
+        />
+    );
+}
+
+function LiveBusBottomNavContainer({
+    activeRoute,
+    allRoutes,
+    currentCityCode,
+    selectedVariantId,
+    onSelectRoute,
+    onSelectVariant,
+    onOpenWikiPinList,
+    onCancelAddWikiPin,
+    isPinPlacementMode,
+    isYonseiPage,
+    onSwitchToMap,
+    enabled,
+}: {
+    activeRoute: string;
+    allRoutes: string[];
+    currentCityCode: string;
+    selectedVariantId: string | null;
+    onSelectRoute: (route: string) => void;
+    onSelectVariant: (variantId: string | null) => void;
+    onOpenWikiPinList: () => void;
+    onCancelAddWikiPin: () => void;
+    isPinPlacementMode: boolean;
+    isYonseiPage: boolean;
+    onSwitchToMap: () => void;
+    enabled: boolean;
+}) {
+    const liveBusData = useLiveBusList(activeRoute, enabled, currentCityCode);
+    return (
+        <BottomNav
+            allRoutes={allRoutes}
+            selectedRoute={activeRoute}
+            onSelectRoute={onSelectRoute}
+            selectedVariantId={selectedVariantId}
+            onSelectVariant={onSelectVariant}
+            runningBuses={liveBusData.busList}
+            getDirection={liveBusData.getDirection}
+            connectionStatus={liveBusData.connectionStatus}
+            hasFetched={liveBusData.hasFetched}
+            lastUpdated={liveBusData.lastUpdated}
+            onReconnect={liveBusData.reconnect}
+            onOpenWikiPinList={onOpenWikiPinList}
+            onCancelAddWikiPin={onCancelAddWikiPin}
+            isPinPlacementMode={isPinPlacementMode}
+            isYonseiPage={isYonseiPage}
+            onSwitchToMap={onSwitchToMap}
+        />
+    );
+}
+
 function AppShellContent() {
     const {
         activeTab,
         dayMode,
         selectedRoute,
+        urlCityCode,
         handleRouteChange,
         handleSelectMapRoute,
         handleSwitchToMap,
@@ -126,12 +216,8 @@ function AppShellContent() {
     const activeRoute = useMemo(() => {
         if (!isCityReady) return selectedRoute;
         if (!routeMap || Object.keys(routeMap).length === 0) return selectedRoute;
-        if (typeof window !== "undefined") {
-            const params = new URLSearchParams(window.location.search);
-            const urlCityCode = params.get("cityCode") || params.get("city");
-            if (urlCityCode && urlCityCode !== currentCity.code) {
-                return selectedRoute;
-            }
+        if (urlCityCode && urlCityCode !== currentCity.code) {
+            return selectedRoute;
         }
         if (routeMap[selectedRoute]) return selectedRoute;
 
@@ -139,7 +225,7 @@ function AppShellContent() {
             return defaultRoute;
         }
         return Object.keys(routeMap)[0] ?? selectedRoute;
-    }, [isCityReady, routeMap, selectedRoute, defaultRoute, currentCity.code]);
+    }, [isCityReady, routeMap, selectedRoute, defaultRoute, currentCity.code, urlCityCode]);
     const isRouteDataEnabled = isCityReady && hasRouteMap && Boolean(activeRoute);
 
     // Handler for opening the centered Route Timetable Modal from Map Pins or Route Header
@@ -164,8 +250,7 @@ function AppShellContent() {
         [hasDetailedTimetable, activeRoute, handleRouteChange, currentCity.code]
     );
 
-    // Live telemetry for active map route (paused while viewing the Yonsei page)
-    const liveBusData = useLiveBusList(activeRoute, isRouteDataEnabled && !isYonseiPage, currentCity.code);
+    const isLivePollingEnabled = isRouteDataEnabled && !isYonseiPage;
 
     useEffect(() => {
         if (isYonseiPage || !map || !pendingMapCenter) return;
@@ -200,18 +285,14 @@ function AppShellContent() {
     useEffect(() => {
         if (!isCityReady || !hasRouteMap || isYonseiPage) return;
         if (!activeRoute || activeRoute === selectedRoute) return;
-        if (typeof window !== "undefined") {
-            const params = new URLSearchParams(window.location.search);
-            const urlCityCode = params.get("cityCode") || params.get("city");
-            if (urlCityCode && urlCityCode !== currentCity.code) {
-                return;
-            }
+        if (urlCityCode && urlCityCode !== currentCity.code) {
+            return;
         }
         const frameId = requestAnimationFrame(() => {
             handleRouteChange(activeRoute, currentCity.code);
         });
         return () => cancelAnimationFrame(frameId);
-    }, [isCityReady, hasRouteMap, isYonseiPage, activeRoute, selectedRoute, currentCity.code, handleRouteChange]);
+    }, [isCityReady, hasRouteMap, isYonseiPage, activeRoute, selectedRoute, currentCity.code, urlCityCode, handleRouteChange]);
 
     // Lock document scroll only when the full-bleed map shell is active (allow normal scrolling on Yonsei page)
     useEffect(() => {
@@ -237,31 +318,28 @@ function AppShellContent() {
         >
             {/* 1. Real-time Map View Container */}
             <div className={`absolute inset-0 w-full h-full overflow-hidden ${isYonseiPage ? "hidden" : "block"}`}>
-                <MapRouteHeader
-                    selectedRoute={activeRoute}
-                    onSelectRoute={handleSelectMapRoute}
-                    runningBuses={liveBusData.busList}
+                <LiveBusHeaderContainer
+                    activeRoute={activeRoute}
                     allRoutes={allRoutes}
-                    connectionStatus={liveBusData.connectionStatus}
-                    hasFetched={liveBusData.hasFetched}
-                    isDegraded={liveBusData.isDegraded}
-                    onReconnect={liveBusData.reconnect}
+                    currentCityCode={currentCity.code}
                     selectedVariantId={selectedVariantId}
+                    onSelectRoute={handleSelectMapRoute}
                     onSelectVariant={handleSelectVariant}
                     onOpenScheduleModal={handleOpenSchedule}
-                    enabled={isRouteDataEnabled && !isYonseiPage}
+                    enabled={isLivePollingEnabled}
                 />
 
                 {hasVisitedMap && (
-                    <MapView
-                        isPinPlacementMode={wikiWorkspace.isPinPlacementMode}
-                        onPinPlacementClick={(coords) => wikiWorkspace.setPendingPinCoords(coords)}
-                        onSelectMapPoi={(poi) => {
-                            wikiWorkspace.setPinContextMenu(null);
-                            setSelectedMapPoi(poi);
-                        }}
-                        selectedMapPoi={selectedMapPoi}
-                    >
+                    <MapErrorBoundary>
+                        <MapView
+                            isPinPlacementMode={wikiWorkspace.isPinPlacementMode}
+                            onPinPlacementClick={(coords) => wikiWorkspace.setPendingPinCoords(coords)}
+                            onSelectMapPoi={(poi) => {
+                                wikiWorkspace.setPinContextMenu(null);
+                                setSelectedMapPoi(poi);
+                            }}
+                            selectedMapPoi={selectedMapPoi}
+                        >
                         <RouteLayer
                             routeName={activeRoute}
                             onRouteChange={handleSelectMapRoute}
@@ -311,7 +389,8 @@ function AppShellContent() {
                                 onCancel={wikiWorkspace.handleCancelPinPlacement}
                             />
                         )}
-                    </MapView>
+                        </MapView>
+                    </MapErrorBoundary>
                 )}
             </div>
 
@@ -385,23 +464,19 @@ function AppShellContent() {
             />
 
             {/* 3. Unified Bottom Floating Pill Navigation Bar */}
-            <BottomNav
+            <LiveBusBottomNavContainer
                 allRoutes={allRoutes}
-                selectedRoute={activeRoute}
+                activeRoute={activeRoute}
+                currentCityCode={currentCity.code}
                 onSelectRoute={(route) => handleSelectMapRoute(route, currentCity.code)}
                 selectedVariantId={selectedVariantId}
                 onSelectVariant={handleSelectVariant}
-                runningBuses={liveBusData.busList}
-                getDirection={liveBusData.getDirection}
-                connectionStatus={liveBusData.connectionStatus}
-                hasFetched={liveBusData.hasFetched}
-                lastUpdated={liveBusData.lastUpdated}
-                onReconnect={liveBusData.reconnect}
                 onOpenWikiPinList={wikiWorkspace.handleOpenWikiPinList}
                 onCancelAddWikiPin={wikiWorkspace.handleCancelPinPlacement}
                 isPinPlacementMode={wikiWorkspace.isPinPlacementMode}
                 isYonseiPage={isYonseiPage}
                 onSwitchToMap={() => handleSwitchToMap()}
+                enabled={isLivePollingEnabled}
             />
 
             {/* 4. First-Visit Onboarding Modal */}

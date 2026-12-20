@@ -165,10 +165,13 @@ export function useAppNavigation() {
         [handleRouteChange]
     );
 
+    const urlCityCode = searchParams.get("cityCode") || searchParams.get("city") || null;
+
     return {
         activeTab,
         dayMode,
         selectedRoute,
+        urlCityCode,
         handleRouteChange,
         handleSelectMapRoute,
         handleSwitchToMap,

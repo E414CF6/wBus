@@ -57,6 +57,12 @@ export function clearAllAppDataStorage(): void {
         }
     }
     void idbClear();
+    if (typeof window !== "undefined" && "caches" in window) {
+        void caches
+            .keys()
+            .then((keys) => Promise.all(keys.filter((k) => k.startsWith("wbus-")).map((k) => caches.delete(k))))
+            .catch(() => undefined);
+    }
 }
 
 interface AppSettingsContextValue {
@@ -84,6 +90,15 @@ const DEFAULT_CONTEXT_VALUE: AppSettingsContextValue = {
 };
 
 const AppSettingsContext = createContext<AppSettingsContextValue>(DEFAULT_CONTEXT_VALUE);
+const OnboardingContext = createContext<{
+    isOnboardingOpen: boolean;
+    openOnboarding: () => void;
+    closeOnboarding: () => void;
+}>({
+    isOnboardingOpen: false,
+    openOnboarding: () => undefined,
+    closeOnboarding: () => undefined,
+});
 
 export function AppSettingsProvider({children}: { children: React.ReactNode }) {
     const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -192,13 +207,28 @@ export function AppSettingsProvider({children}: { children: React.ReactNode }) {
         ]
     );
 
+    const onboardingValue = useMemo(
+        () => ({
+            isOnboardingOpen,
+            openOnboarding,
+            closeOnboarding,
+        }),
+        [isOnboardingOpen, openOnboarding, closeOnboarding]
+    );
+
     return (
         <AppSettingsContext.Provider value={value}>
-            {children}
+            <OnboardingContext.Provider value={onboardingValue}>
+                {children}
+            </OnboardingContext.Provider>
         </AppSettingsContext.Provider>
     );
 }
 
 export function useAppSettings(): AppSettingsContextValue {
     return useContext(AppSettingsContext);
+}
+
+export function useOnboarding() {
+    return useContext(OnboardingContext);
 }

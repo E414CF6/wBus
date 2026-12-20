@@ -20,7 +20,7 @@ import {
 import {NATIONWIDE_CITIES} from "@entities/city";
 import {ToggleSwitch} from "@shared/ui/ToggleSwitch";
 import {useIsClient} from "@shared/ui/useIsClient";
-import {useAppSettings} from "@shared/context/AppSettingsContext";
+import {useAppSettings, useOnboarding} from "@shared/context/AppSettingsContext";
 import {applyThemePreference, Modal, type ThemePreference} from "@shared/ui";
 import {triggerHaptic} from "@shared/utils/haptics";
 import {UI_TEXT} from "@shared/config/locale";
@@ -29,7 +29,8 @@ const TOTAL_STEPS = UI_TEXT.ONBOARDING.STEPS.length;
 const STEP_META = UI_TEXT.ONBOARDING.STEPS;
 
 export const OnboardingModal: React.FC = () => {
-    const {isOnboardingOpen, closeOnboarding, settings, updateSettings} = useAppSettings();
+    const {settings, updateSettings} = useAppSettings();
+    const {isOnboardingOpen, closeOnboarding} = useOnboarding();
     const {theme, setTheme} = useTheme();
     const mounted = useIsClient();
 
