@@ -48,7 +48,8 @@ export const NextDepartureCards: React.FC<NextDepartureCardsProps> = ({
                     <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap leading-tight">
                         {nextDepInfo.nextOrigin ? (
                             <>
-                                <span className="font-mono text-lg sm:text-[19px] font-black text-blue-900 dark:text-blue-100">
+                                <span
+                                    className="font-mono text-lg sm:text-[19px] font-black text-blue-900 dark:text-blue-100">
                                     {nextDepInfo.nextOrigin.originDepTime}
                                 </span>
                                 <span
@@ -107,7 +108,8 @@ export const NextDepartureCards: React.FC<NextDepartureCardsProps> = ({
                     <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap leading-tight">
                         {nextDepInfo.nextDest ? (
                             <>
-                                <span className="font-mono text-lg sm:text-[19px] font-black text-amber-900 dark:text-amber-100">
+                                <span
+                                    className="font-mono text-lg sm:text-[19px] font-black text-amber-900 dark:text-amber-100">
                                     {nextDepInfo.nextDest.destDepTime}
                                 </span>
                                 <span

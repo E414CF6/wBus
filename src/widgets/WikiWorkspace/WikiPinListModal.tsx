@@ -192,7 +192,8 @@ export const WikiPinListModal: React.FC<WikiPinListModalProps> = ({
                                     <div className="w-9 h-9 rounded-xl bg-slate-200/80 dark:bg-white/10 shrink-0"/>
                                     <div className="flex-1 min-w-0 space-y-2">
                                         <div className="flex items-center gap-2">
-                                            <div className="h-3.5 w-32 sm:w-44 rounded-md bg-slate-200/80 dark:bg-white/10"/>
+                                            <div
+                                                className="h-3.5 w-32 sm:w-44 rounded-md bg-slate-200/80 dark:bg-white/10"/>
                                             <div className="h-3.5 w-8 rounded-md bg-slate-100 dark:bg-white/[0.06]"/>
                                         </div>
                                         <div className="flex items-center gap-1.5">
@@ -296,7 +297,8 @@ export const WikiPinListModal: React.FC<WikiPinListModalProps> = ({
                                                 ) : (
                                                     typeof page.lat === "number" &&
                                                     typeof page.lng === "number" && (
-                                                        <span className="text-[9.5px] font-mono tabular-nums text-slate-400/80 dark:text-slate-500/80">
+                                                        <span
+                                                            className="text-[9.5px] font-mono tabular-nums text-slate-400/80 dark:text-slate-500/80">
                                                             {page.lat.toFixed(4)}, {page.lng.toFixed(4)}
                                                         </span>
                                                     )

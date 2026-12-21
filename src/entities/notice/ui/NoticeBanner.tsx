@@ -127,7 +127,8 @@ export const NoticeBanner: React.FC<NoticeBannerProps> = ({
                 {loading ? (
                     <div className="h-3.5 flex-1 max-w-52 bg-amber-500/15 rounded animate-pulse"/>
                 ) : (
-                    <span className="flex-1 min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">
+                    <span
+                        className="flex-1 min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">
                         {currentNotice ? currentNotice.title : UI_TEXT.NOTICE.LATEST_ITS}
                     </span>
                 )}

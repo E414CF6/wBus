@@ -132,7 +132,8 @@ export const BusDrawerFilterBar: React.FC<BusDrawerFilterBarProps> = ({
             {(hasDirections || favoriteStopsCountInRoute > 0 || stopCount > 5) && (
                 <div className="flex flex-col gap-1.5 px-4 pb-2 shrink-0">
                     {(hasDirections || favoriteStopsCountInRoute > 0) && (
-                        <div className="flex items-center gap-1.5 text-xs overflow-x-auto no-scrollbar scroll-fade-x pr-3">
+                        <div
+                            className="flex items-center gap-1.5 text-xs overflow-x-auto no-scrollbar scroll-fade-x pr-3">
                             <button
                                 type="button"
                                 onClick={() => onDirectionFilterChange("all")}

@@ -34,7 +34,11 @@ const getStatusTheme = (minutes: number) => {
     };
 };
 
-export function formatCountdownText(remainingSecs: number): { mainText: string; subText?: string; isImminent: boolean } {
+export function formatCountdownText(remainingSecs: number): {
+    mainText: string;
+    subText?: string;
+    isImminent: boolean
+} {
     if (remainingSecs <= 59) {
         return {
             mainText: UI_TEXT.BUS_ITEM.ARRIVING_SOON,

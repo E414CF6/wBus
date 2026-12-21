@@ -356,7 +356,8 @@ npm run sync:map-worker
     - Triggers `GET /api/cron/refresh?target=schedule` to refresh timetable snapshots and invalidate Next.js schedule
       cache tags (`invalidateScheduleTag`).
 - **`weekly-route-sync` (`15 4 * * 0,3` `Asia/Seoul`)**:
-    - Triggers `GET /api/cron/refresh?target=routes&mode=full&resume=true` to synchronize route catalogs and road-snapped
+    - Triggers `GET /api/cron/refresh?target=routes&mode=full&resume=true` to synchronize route catalogs and
+      road-snapped
       geometries incrementally across deployments (or on demand via `?target=all`).
 - **Authentication**:
     - Protected in production via `Authorization: Bearer <CRON_SECRET>` (or `ADMIN_KEY`).

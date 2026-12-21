@@ -367,31 +367,31 @@ input[type="submit"] {
     /* Subtle edge fade masks for scrollable containers (light/dark agnostic) */
     .scroll-fade-x {
         -webkit-mask-image: linear-gradient(
-            to right,
-            transparent,
-            #000 12px,
-            #000 calc(100% - 16px),
-            transparent
+                to right,
+                transparent,
+                #000 12px,
+                #000 calc(100% - 16px),
+                transparent
         );
         mask-image: linear-gradient(
-            to right,
-            transparent,
-            #000 12px,
-            #000 calc(100% - 16px),
-            transparent
+                to right,
+                transparent,
+                #000 12px,
+                #000 calc(100% - 16px),
+                transparent
         );
     }
 
     .scroll-fade-y {
         -webkit-mask-image: linear-gradient(
-            to bottom,
-            #000 calc(100% - 20px),
-            transparent
+                to bottom,
+                #000 calc(100% - 20px),
+                transparent
         );
         mask-image: linear-gradient(
-            to bottom,
-            #000 calc(100% - 20px),
-            transparent
+                to bottom,
+                #000 calc(100% - 20px),
+                transparent
         );
     }
 
