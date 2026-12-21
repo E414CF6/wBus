@@ -75,12 +75,22 @@ function BottomNavComponent({
 
     // SSR-safe desktop breakpoint subscription and modal/drawer states
     const isDesktop = useIsDesktop();
-    const {isMobileBusListOpen} = useMapUIState();
+    const {isMobileBusListOpen, isDesktopSidebarCollapsed, openRoutePickerSeq} = useMapUIState();
     const {setMobileBusListOpen, closeStopPopups} = useMapUIActions();
     const isBusListOpen = !isYonseiPage && (isDesktop || isMobileBusListOpen);
+    const isMobileDrawerActive = !isYonseiPage && isMobileBusListOpen;
     const [isCityModalOpen, setIsCityModalOpen] = useState(false);
     const [isRoutePickerOpen, setIsRoutePickerOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+    // Open RouteSelectModal when triggered by global keyboard shortcut (Cmd/Ctrl+K or /)
+    const [prevRoutePickerSeq, setPrevRoutePickerSeq] = useState(openRoutePickerSeq);
+    if (openRoutePickerSeq !== prevRoutePickerSeq) {
+        setPrevRoutePickerSeq(openRoutePickerSeq);
+        if (openRoutePickerSeq > 0) {
+            setIsRoutePickerOpen(true);
+        }
+    }
 
     const handleToggleBusList = useCallback(() => {
         if (isYonseiPage) {
@@ -107,7 +117,7 @@ function BottomNavComponent({
             if (map) {
                 map.flyTo({
                     center: [lng, lat],
-                    zoom: map.getZoom(),
+                    zoom: Math.max(map.getZoom(), 15),
                     duration: MAP_SETTINGS.ANIMATION.FLY_TO_MS,
                 });
             }
@@ -181,10 +191,10 @@ function BottomNavComponent({
 
             <div
                 className={`fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1.125rem)] left-1/2 ${
-                    isYonseiPage
-                        ? "max-w-[calc(100vw-1rem)]"
+                    isYonseiPage || isDesktopSidebarCollapsed
+                        ? "lg:left-1/2 max-w-[calc(100vw-1rem)]"
                         : "lg:left-[calc(50%+198px)] xl:left-[calc(50%+218px)] max-w-[calc(100vw-1rem)] lg:max-w-[calc(100vw-428px)] xl:max-w-[calc(100vw-468px)]"
-                } -translate-x-1/2 z-50 pointer-events-auto flex flex-col items-center gap-2.5 sm:w-auto`}
+                } -translate-x-1/2 z-50 pointer-events-auto flex flex-col items-center gap-2.5 sm:w-auto transition-[left] duration-300 ease-out`}
             >
                 {/* Floating Region Switch Prompt Pill */}
                 {!isYonseiPage && hasPendingRegion && detectedCity && !isBusListOpen && (
@@ -215,7 +225,7 @@ function BottomNavComponent({
                         <button
                             type="button"
                             onClick={dismissDetectedCity}
-                            className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer shrink-0"
+                            className="relative p-1 min-w-[36px] min-h-[36px] -mr-1.5 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer shrink-0"
                             aria-label={UI_TEXT.MAP_VIEW.BOTTOM_NAV.DISMISS_REGION_ARIA}
                         >
                             <X className="w-3.5 h-3.5"/>
@@ -239,7 +249,7 @@ function BottomNavComponent({
                                     ? UI_TEXT.MAP_VIEW.BOTTOM_NAV.MAP_VIEW_TITLE
                                     : UI_TEXT.MAP_VIEW.BOTTOM_NAV.RECENTER_CITY_TITLE(currentCity.name)
                             }
-                            className="flex items-center gap-1.5 sm:gap-2 p-0.5 sm:pl-1 sm:pr-1.5 sm:py-0.5 rounded-full hover:bg-black/[0.04] dark:hover:bg-white/[0.08] transition-all select-none shrink-0 cursor-pointer active:scale-95"
+                            className="flex items-center gap-1.5 sm:gap-2 p-0.5 min-w-[36px] min-h-[36px] sm:pl-1 sm:pr-1.5 sm:py-0.5 justify-center rounded-full hover:bg-black/[0.04] dark:hover:bg-white/[0.08] transition-all select-none shrink-0 cursor-pointer active:scale-95"
                             aria-label={
                                 isYonseiPage
                                     ? UI_TEXT.MAP_VIEW.BOTTOM_NAV.MAP_VIEW_TITLE
@@ -318,8 +328,8 @@ function BottomNavComponent({
                         <button
                             type="button"
                             onClick={handleToggleBusList}
-                            className={`flex lg:hidden items-center justify-center gap-1 px-1.5 py-1.5 sm:px-2.5 sm:py-2 rounded-full transition-all duration-200 cursor-pointer select-none active:scale-90 shrink-0 ${
-                                isBusListOpen
+                            className={`flex lg:hidden items-center justify-center gap-1 min-w-[36px] min-h-[36px] px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-full transition-transform duration-150 cursor-pointer select-none active:scale-90 shrink-0 ${
+                                isMobileDrawerActive
                                     ? "bg-indigo-600 text-white shadow-xs"
                                     : "hover:bg-black/[0.04] dark:hover:bg-white/[0.08]"
                             }`}
@@ -327,8 +337,8 @@ function BottomNavComponent({
                             aria-label={runningBuses.length > 0 ? UI_TEXT.BOTTOM_NAV.RUNNING_LIST_TITLE(selectedRoute, runningBuses.length) : UI_TEXT.NAV.BUS_LIST_LABEL}
                         >
                             <Bus
-                                className={`w-4 h-4 shrink-0 stroke-[2.2] animate-fadeIn ${
-                                    isBusListOpen
+                                className={`w-4 h-4 shrink-0 stroke-[2.2] ${
+                                    isMobileDrawerActive
                                         ? "text-white"
                                         : isConnecting
                                             ? "text-amber-600 dark:text-amber-400"
@@ -340,7 +350,7 @@ function BottomNavComponent({
                             {runningBuses.length > 0 && (
                                 <span
                                     className={`text-[10px] font-black tabular-nums leading-none px-1 py-0.5 rounded-full ${
-                                        isBusListOpen
+                                        isMobileDrawerActive
                                             ? "bg-white/20 text-white"
                                             : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                     }`}
@@ -366,7 +376,7 @@ function BottomNavComponent({
                             aria-label={isPinPlacementMode ? UI_TEXT.MAP_VIEW.BOTTOM_NAV.WIKI_CANCEL_ARIA : UI_TEXT.MAP_VIEW.BOTTOM_NAV.WIKI_OPEN_ARIA}
                             aria-pressed={isPinPlacementMode}
                             title={isPinPlacementMode ? UI_TEXT.MAP_VIEW.BOTTOM_NAV.WIKI_CANCEL_TITLE : UI_TEXT.MAP_VIEW.BOTTOM_NAV.WIKI_TITLE}
-                            className={`inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-full transition-all duration-200 cursor-pointer select-none active:scale-90 shrink-0 ${
+                            className={`inline-flex items-center justify-center gap-1 min-w-[36px] min-h-[36px] p-1.5 sm:px-2.5 sm:py-1.5 rounded-full transition-all duration-200 cursor-pointer select-none active:scale-90 shrink-0 ${
                                 isPinPlacementMode
                                     ? "bg-emerald-600 text-white shadow-xs"
                                     : "text-gray-600 dark:text-gray-300 hover:text-[#003876] dark:hover:text-sky-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.08]"
@@ -391,7 +401,7 @@ function BottomNavComponent({
                             }}
                             aria-label={UI_TEXT.MAP_VIEW.BOTTOM_NAV.SETTINGS_ARIA}
                             title={UI_TEXT.MAP_VIEW.BOTTOM_NAV.SETTINGS_TITLE}
-                            className="p-1.5 sm:p-2 rounded-full text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.08] transition-all duration-200 cursor-pointer select-none active:scale-90 shrink-0"
+                            className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] p-1.5 sm:p-2 rounded-full text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.08] transition-all duration-200 cursor-pointer select-none active:scale-90 shrink-0"
                         >
                             <Settings className="w-4 h-4 stroke-[2.2]"/>
                         </button>

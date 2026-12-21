@@ -148,6 +148,9 @@ export const WikiPinMarker = memo(function WikiPinMarker({
             });
         }
 
+        const containerWidth = map.getContainer()?.clientWidth ?? 1024;
+        const maxTextWidth = containerWidth < 640 ? 112 : 144;
+
         const layoutInputs = visiblePins
             .filter(
                 (p): p is WikiPageSummary & { lat: number; lng: number } =>
@@ -166,6 +169,7 @@ export const WikiPinMarker = memo(function WikiPinMarker({
                     page.title,
                     tagLine,
                     displayMode,
+                    maxTextWidth,
                 );
                 const priority =
                     (page.slug === selectedSlug ? 1000 : 0) +
@@ -323,13 +327,13 @@ export const WikiPinMarker = memo(function WikiPinMarker({
                                     <div className="flex flex-col text-left leading-tight">
                                         {tagLine && (
                                             <span
-                                                className={`text-[9.5px] font-bold max-w-[144px] truncate ${theme.pillTextClass}`}
+                                                className={`text-[9.5px] font-bold max-w-[112px] sm:max-w-[144px] truncate ${theme.pillTextClass}`}
                                             >
                                                 {tagLine}
                                             </span>
                                         )}
                                         <span
-                                            className="font-extrabold text-[11px] max-w-[144px] truncate text-slate-900 dark:text-white">
+                                            className="font-extrabold text-[11px] max-w-[112px] sm:max-w-[144px] truncate text-slate-900 dark:text-white">
                                             {page.title}
                                         </span>
                                         <span className="sr-only"> ({UI_TEXT.WIKI.PIN_MARKER.ARIA(page.title)})</span>

@@ -1,6 +1,8 @@
 "use client";
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {PanelLeftOpen} from "lucide-react";
+import {useSWRConfig} from "swr";
 import {useAppMapContext} from "@shared/context/AppMapContext";
 import {useMapUIActions, useMapUIState} from "@shared/context/MapUIContext";
 import {UI_TEXT} from "@shared/config/locale";
@@ -58,14 +60,19 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
     const {currentCity} = useCityContext();
     const {hasDetailedTimetable, hasRouteVariations} = useCityFeatures();
 
-    const {variations} = useRouteVariations(selectedRoute, isOpen, currentCity.code);
+    const {mutate} = useSWRConfig();
+    const {
+        variations,
+        isLoading: isVariationsLoading,
+        error: variationsError,
+    } = useRouteVariations(selectedRoute, isOpen, currentCity.code);
     const nationwideStops = useBusStop(isOpen && !hasRouteVariations ? selectedRoute : "", currentCity.code);
     const {routes: scheduleRoutes} = useSchedule(isOpen && hasDetailedTimetable);
     const {isFavoriteStop, toggleFavoriteStop} = useFavoriteStops(currentCity.code);
 
     const isDesktop = useIsDesktop();
-    const {focusedStop, focusStopSeq, deselectStopSeq} = useMapUIState();
-    const {focusStop} = useMapUIActions();
+    const {focusedStop, focusStopSeq, deselectStopSeq, isDesktopSidebarCollapsed} = useMapUIState();
+    const {focusStop, selectBusMarker, toggleDesktopSidebar} = useMapUIActions();
 
     const [internalVariantId, setInternalVariantId] = useState<string | null>(null);
     const selectedVariantId = controlledVariantId !== undefined ? controlledVariantId : internalVariantId;
@@ -75,6 +82,8 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
     const [nearestBusVehicleNo, setNearestBusVehicleNo] = useState<string | null>(null);
     const [isSplitCollapsed, setIsSplitCollapsed] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [stopsTimedOutKey, setStopsTimedOutKey] = useState<string | null>(null);
+    const [retryNonce, setRetryNonce] = useState(0);
     const listRef = useRef<HTMLDivElement>(null);
     const jumpStripRef = useRef<HTMLDivElement>(null);
     const hasAutoScrolledRef = useRef<string | null>(null);
@@ -182,8 +191,26 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isOpen, onClose, isDesktop]);
 
+    // Stop loading timeout fallback (~8s) so empty/failed states never spin indefinitely
+    const stopsKey = `${currentCity.code}:${selectedRoute}:${retryNonce}`;
+    const stopsTimedOut = stopsTimedOutKey === stopsKey;
+    useEffect(() => {
+        if (!isOpen || currentStops.length > 0 || stopsTimedOut || Boolean(variationsError)) return;
+        const timer = setTimeout(() => {
+            setStopsTimedOutKey(stopsKey);
+        }, 8000);
+        return () => clearTimeout(timer);
+    }, [isOpen, currentStops.length, stopsTimedOut, variationsError, stopsKey]);
+
+    const isLoadingStops =
+        currentStops.length === 0 &&
+        !stopsTimedOut &&
+        !variationsError &&
+        (isVariationsLoading || !hasRouteVariations || variations.length === 0);
+
     // Live elapsed time hook
-    const timeAgo = useElapsedTimeAgo(lastUpdated, isOpen);
+    const rawTimeAgo = useElapsedTimeAgo(lastUpdated, isOpen);
+    const timeAgo = lastUpdated ? rawTimeAgo : "대기 중";
 
     // Route Sub info
     const matchedSchedule = useMemo(() => {
@@ -232,26 +259,55 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
         return items;
     }, [filteredStops, busesByStopKey]);
 
-    const scrollTimelineToBusEntry = useCallback((entry: MatchedBusStopEntry) => {
+    const scrollStopKeyIntoView = useCallback((stopKey: string, initialSnap: boolean = false) => {
+        const alignToCenter = (behavior: ScrollBehavior, onlyIfOffCenter: boolean) => {
+            const container = listRef.current;
+            if (!container) return;
+            const targetEl = container.querySelector(
+                `[data-stop-key="${CSS.escape(stopKey)}"]`
+            ) as HTMLElement | null;
+            if (!targetEl) return;
+            if (onlyIfOffCenter) {
+                const containerRect = container.getBoundingClientRect();
+                const targetRect = targetEl.getBoundingClientRect();
+                const containerCenter = containerRect.top + containerRect.height / 2;
+                const targetCenter = targetRect.top + targetRect.height / 2;
+                if (Math.abs(targetCenter - containerCenter) <= 24) return;
+            }
+            targetEl.scrollIntoView({behavior, block: "center"});
+        };
+
         requestAnimationFrame(() => {
-            if (listRef.current) {
-                const targetEl = listRef.current.querySelector(
-                    `[data-stop-key="${CSS.escape(entry.stopKey)}"]`
-                );
-                if (targetEl) {
-                    targetEl.scrollIntoView({behavior: "smooth", block: "center"});
-                }
-            }
-            if (jumpStripRef.current) {
-                const jumpChip = jumpStripRef.current.querySelector(
-                    `[data-bus-jump="${CSS.escape(entry.bus.vehicleno)}"]`
-                );
-                if (jumpChip) {
-                    jumpChip.scrollIntoView({behavior: "smooth", block: "nearest", inline: "nearest"});
-                }
-            }
+            alignToCenter(initialSnap ? "auto" : "smooth", false);
+            // Re-check once after content-visibility layout settles to prevent overshoot
+            setTimeout(() => {
+                requestAnimationFrame(() => {
+                    alignToCenter("auto", true);
+                });
+            }, initialSnap ? 80 : 320);
         });
     }, []);
+
+    const scrollTimelineToBusEntry = useCallback(
+        (entry: MatchedBusStopEntry, initialSnap: boolean = false) => {
+            scrollStopKeyIntoView(entry.stopKey, initialSnap);
+            requestAnimationFrame(() => {
+                if (jumpStripRef.current) {
+                    const jumpChip = jumpStripRef.current.querySelector(
+                        `[data-bus-jump="${CSS.escape(entry.bus.vehicleno)}"]`
+                    );
+                    if (jumpChip) {
+                        jumpChip.scrollIntoView({
+                            behavior: initialSnap ? "auto" : "smooth",
+                            block: "nearest",
+                            inline: "nearest",
+                        });
+                    }
+                }
+            });
+        },
+        [scrollStopKeyIntoView]
+    );
 
     // Keep the route timeline aligned & scrolled to the running bus entity nearest to the current map center
     const syncNearestBusToMapCenter = useCallback(() => {
@@ -300,7 +356,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 const nearestBus = findNearestBusEntity(map.getCenter(), matchedBusesForJump);
                 if (nearestBus) {
                     setNearestBusVehicleNo(nearestBus.bus.vehicleno);
-                    scrollTimelineToBusEntry(nearestBus);
+                    scrollTimelineToBusEntry(nearestBus, true);
                     hasAutoScrolledRef.current = selectedRoute;
                     return;
                 }
@@ -311,7 +367,12 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 listRef.current.querySelector('[data-selected-stop="true"]');
 
             if (targetEl) {
-                targetEl.scrollIntoView({behavior: "smooth", block: "center"});
+                const targetStopKey = targetEl.getAttribute("data-stop-key");
+                if (targetStopKey) {
+                    scrollStopKeyIntoView(targetStopKey, true);
+                } else {
+                    targetEl.scrollIntoView({behavior: "auto", block: "center"});
+                }
                 hasAutoScrolledRef.current = selectedRoute;
             }
         }, 150);
@@ -325,6 +386,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
         map,
         matchedBusesForJump,
         scrollTimelineToBusEntry,
+        scrollStopKeyIntoView,
     ]);
 
     // Interaction handlers
@@ -355,12 +417,27 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
         (e: React.MouseEvent, lat: number, lng: number) => {
             e.stopPropagation();
             suppressNextMapSyncRef.current = true;
-            onBusClick(lat, lng);
+            const matchedBus = runningBuses.find(
+                (b) => Math.abs(b.gpslati - lat) < 0.0001 && Math.abs(b.gpslong - lng) < 0.0001
+            );
+            if (matchedBus) {
+                setNearestBusVehicleNo(matchedBus.vehicleno);
+                selectBusMarker(`${selectedRoute}-${matchedBus.vehicleno}`);
+            }
+            if (map && lat && lng) {
+                map.flyTo({
+                    center: [lng, lat],
+                    zoom: Math.max(map.getZoom(), 15),
+                    duration: 550,
+                });
+            } else {
+                onBusClick(lat, lng);
+            }
             if (!isDesktop) {
                 onClose();
             }
         },
-        [isDesktop, onBusClick, onClose]
+        [isDesktop, map, onBusClick, onClose, runningBuses, selectBusMarker, selectedRoute]
     );
 
     const handleRefresh = useCallback(() => {
@@ -369,22 +446,38 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
         setTimeout(() => setIsRefreshing(false), 800);
     }, [onReconnect]);
 
-    const handleJumpToBusStop = useCallback((stopKey: string, stop: RouteVariationStop, vehicleno?: string) => {
-        triggerHaptic("selection");
-        setSelectedStopId(stop.nodeid);
-        if (vehicleno) {
-            setNearestBusVehicleNo(vehicleno);
+    const handleRetryStops = useCallback(() => {
+        setRetryNonce((prev) => prev + 1);
+        void mutate(["routeVariations", currentCity.code, selectedRoute]);
+        if (!hasRouteVariations && selectedRoute) {
+            void mutate(`route-stops:${currentCity.code}:${selectedRoute}`);
         }
-        requestAnimationFrame(() => {
-            if (!listRef.current) return;
-            const targetEl = listRef.current.querySelector(
-                `[data-stop-key="${CSS.escape(stopKey)}"]`
-            );
-            if (targetEl) {
-                targetEl.scrollIntoView({behavior: "smooth", block: "center"});
+        if (onReconnect) onReconnect();
+    }, [mutate, currentCity.code, selectedRoute, hasRouteVariations, onReconnect]);
+
+    const handleJumpToBusStop = useCallback(
+        (stopKey: string, stop: RouteVariationStop, vehicleno?: string) => {
+            triggerHaptic("selection");
+            suppressNextMapSyncRef.current = true;
+            setSelectedStopId(stop.nodeid);
+            if (vehicleno) {
+                setNearestBusVehicleNo(vehicleno);
+                selectBusMarker(`${selectedRoute}-${vehicleno}`);
             }
-        });
-    }, []);
+            const matchedBus = vehicleno ? runningBuses.find((b) => b.vehicleno === vehicleno) : undefined;
+            const targetLat = matchedBus?.gpslati || stop.gpslati;
+            const targetLng = matchedBus?.gpslong || stop.gpslong;
+            if (map && targetLat && targetLng) {
+                map.flyTo({
+                    center: [targetLng, targetLat],
+                    zoom: Math.max(map.getZoom(), 15),
+                    duration: 550,
+                });
+            }
+            scrollStopKeyIntoView(stopKey, true);
+        },
+        [map, runningBuses, scrollStopKeyIntoView, selectBusMarker, selectedRoute]
+    );
 
     // Paired opposite stop derivation
     const pairedOppositeStop = useMemo(() => {
@@ -413,6 +506,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
             colorTheme={meta?.colorTheme}
             onRefresh={handleRefresh}
             onClose={onClose}
+            onCollapseDesktopSidebar={toggleDesktopSidebar}
         />
     );
 
@@ -422,7 +516,7 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 hasBottomSplit
                     ? isSplitCollapsed
                         ? "flex-1 h-[calc(100%-56px)]"
-                        : "flex-[52] h-[52%]"
+                        : "flex-[40] h-[40%] min-h-[160px]"
                     : "flex-1 min-h-0"
             }`}
         >
@@ -467,6 +561,9 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
                 onStopClick={handleStopClick}
                 onBusBadgeClick={handleBusBadgeClick}
                 colorTheme={meta?.colorTheme}
+                isLoadingStops={isLoadingStops}
+                stopsError={variationsError}
+                onRetry={handleRetryStops}
             />
         </div>
     );
@@ -484,6 +581,37 @@ export const BusListDrawer: React.FC<BusListDrawerProps> = ({
             >
                 {timelineSection}
             </BottomSheet>
+        );
+    }
+
+    if (isDesktopSidebarCollapsed) {
+        const metaThemeBg = meta?.colorTheme?.bg ?? "bg-blue-600";
+        const metaThemeText = meta?.colorTheme?.text ?? "text-blue-700 dark:text-blue-300";
+        return (
+            <button
+                type="button"
+                onClick={toggleDesktopSidebar}
+                aria-label="버스 목록 사이드바 펼치기"
+                title="버스 목록 사이드바 펼치기"
+                className="hidden lg:flex z-40 fixed top-4 left-4 items-center gap-2 pl-2.5 pr-3.5 py-2 min-h-[44px] rounded-full bg-white/95 dark:bg-[#11131a]/95 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 shadow-xl hover:shadow-2xl transition-all duration-200 cursor-pointer active:scale-95"
+            >
+                <span
+                    className={`inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-black text-white shadow-xs ${metaThemeBg}`}
+                >
+                    {UI_TEXT.COMMON.ROUTE_NUMBER(selectedRoute)}
+                </span>
+                <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${metaThemeText}`}>
+                    {!isConnecting && runningBuses.length > 0 && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"/>
+                    )}
+                    <span className="whitespace-nowrap">
+                        {isConnecting
+                            ? UI_TEXT.CONNECTION.CONNECTING
+                            : UI_TEXT.MAP_VIEW.BUS_DRAWER.LIVE_BUS_COUNT(runningBuses.length)}
+                    </span>
+                </span>
+                <PanelLeftOpen className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 ml-0.5"/>
+            </button>
         );
     }
 

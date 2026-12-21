@@ -1,7 +1,27 @@
 "use client";
 
-import {createContext, type ReactNode, useCallback, useContext, useMemo, useState} from "react";
+import {createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState} from "react";
 import type {BusStop} from "@shared/types/transit";
+
+const DESKTOP_SIDEBAR_COLLAPSED_STORAGE_KEY = "wbus_desktop_sidebar_collapsed";
+
+function readPersistedSidebarCollapsed(): boolean {
+    if (typeof window === "undefined") return false;
+    try {
+        return window.localStorage.getItem(DESKTOP_SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+    } catch {
+        return false;
+    }
+}
+
+function writePersistedSidebarCollapsed(collapsed: boolean): void {
+    if (typeof window === "undefined") return;
+    try {
+        window.localStorage.setItem(DESKTOP_SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? "true" : "false");
+    } catch {
+        // Ignore storage write failures (private mode, quota)
+    }
+}
 
 export interface FocusStopOptions {
     openBusList?: boolean;
@@ -19,6 +39,10 @@ export interface MapUIState {
     selectedBusKey: string | null;
     /** Whether the mobile bus list drawer is open */
     isMobileBusListOpen: boolean;
+    /** Whether the desktop left sidebar is collapsed */
+    isDesktopSidebarCollapsed: boolean;
+    /** Monotonic counter bumped to request opening the RouteSelectModal (e.g. Cmd/Ctrl+K or /) */
+    openRoutePickerSeq: number;
 }
 
 export interface MapUIActions {
@@ -30,6 +54,9 @@ export interface MapUIActions {
     openBusList: () => void;
     closeBusList: () => void;
     setMobileBusListOpen: (open: boolean) => void;
+    toggleDesktopSidebar: () => void;
+    setDesktopSidebarCollapsed: (collapsed: boolean) => void;
+    requestOpenRoutePicker: () => void;
     closeAllMapOverlays: () => void;
 }
 
@@ -47,6 +74,9 @@ const NOOP_ACTIONS: MapUIActions = {
     openBusList: () => undefined,
     closeBusList: () => undefined,
     setMobileBusListOpen: () => undefined,
+    toggleDesktopSidebar: () => undefined,
+    setDesktopSidebarCollapsed: () => undefined,
+    requestOpenRoutePicker: () => undefined,
     closeAllMapOverlays: () => undefined,
 };
 
@@ -56,6 +86,8 @@ const DEFAULT_STATE: MapUIState = {
     deselectStopSeq: 0,
     selectedBusKey: null,
     isMobileBusListOpen: false,
+    isDesktopSidebarCollapsed: false,
+    openRoutePickerSeq: 0,
 };
 
 /**
@@ -88,6 +120,18 @@ export function MapUIProvider({children}: { children: ReactNode }) {
     const [deselectStopSeq, setDeselectStopSeq] = useState(0);
     const [selectedBusKey, setSelectedBusKey] = useState<string | null>(null);
     const [isMobileBusListOpen, setIsMobileBusListOpen] = useState(false);
+    const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
+    const [openRoutePickerSeq, setOpenRoutePickerSeq] = useState(0);
+
+    // Hydrate persisted desktop sidebar collapse state safely after mount
+    useEffect(() => {
+        const frameId = requestAnimationFrame(() => {
+            if (readPersistedSidebarCollapsed()) {
+                setIsDesktopSidebarCollapsed(true);
+            }
+        });
+        return () => cancelAnimationFrame(frameId);
+    }, []);
 
     const focusStop = useCallback((stop: BusStop, options?: FocusStopOptions) => {
         setSelectedBusKey(null);
@@ -134,6 +178,23 @@ export function MapUIProvider({children}: { children: ReactNode }) {
         setIsMobileBusListOpen(open);
     }, []);
 
+    const setDesktopSidebarCollapsed = useCallback((collapsed: boolean) => {
+        setIsDesktopSidebarCollapsed(collapsed);
+        writePersistedSidebarCollapsed(collapsed);
+    }, []);
+
+    const toggleDesktopSidebar = useCallback(() => {
+        setIsDesktopSidebarCollapsed((prev) => {
+            const next = !prev;
+            writePersistedSidebarCollapsed(next);
+            return next;
+        });
+    }, []);
+
+    const requestOpenRoutePicker = useCallback(() => {
+        setOpenRoutePickerSeq((prev) => prev + 1);
+    }, []);
+
     const closeAllMapOverlays = useCallback(() => {
         setFocusedStop(null);
         setSelectedBusKey(null);
@@ -147,8 +208,18 @@ export function MapUIProvider({children}: { children: ReactNode }) {
             deselectStopSeq,
             selectedBusKey,
             isMobileBusListOpen,
+            isDesktopSidebarCollapsed,
+            openRoutePickerSeq,
         }),
-        [focusedStop, focusStopSeq, deselectStopSeq, selectedBusKey, isMobileBusListOpen]
+        [
+            focusedStop,
+            focusStopSeq,
+            deselectStopSeq,
+            selectedBusKey,
+            isMobileBusListOpen,
+            isDesktopSidebarCollapsed,
+            openRoutePickerSeq,
+        ]
     );
 
     const actionsValue = useMemo<MapUIActions>(
@@ -161,6 +232,9 @@ export function MapUIProvider({children}: { children: ReactNode }) {
             openBusList,
             closeBusList,
             setMobileBusListOpen,
+            toggleDesktopSidebar,
+            setDesktopSidebarCollapsed,
+            requestOpenRoutePicker,
             closeAllMapOverlays,
         }),
         [
@@ -172,6 +246,9 @@ export function MapUIProvider({children}: { children: ReactNode }) {
             openBusList,
             closeBusList,
             setMobileBusListOpen,
+            toggleDesktopSidebar,
+            setDesktopSidebarCollapsed,
+            requestOpenRoutePicker,
             closeAllMapOverlays,
         ]
     );

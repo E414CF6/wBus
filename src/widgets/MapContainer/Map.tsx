@@ -67,6 +67,7 @@ export default function Map({
     const {deselectStop} = useMapUIActions();
     const readyOnceRef = useRef(false);
     const poiHoveredRef = useRef(false);
+    const collapsedInitialAttribRef = useRef(false);
     const {resolvedTheme} = useTheme();
 
     const [locationToast, setLocationToast] = useState<LocationToastState | null>(null);
@@ -193,19 +194,19 @@ export default function Map({
         };
     }, [setMap]);
 
-    // Set Korean title / aria-label on GeolocateControl & NavigationControl buttons
+    // Set Korean title / aria-label on GeolocateControl, NavigationControl, and AttributionControl buttons
     useEffect(() => {
         const container = map?.getMap()?.getContainer() ?? mapRef.current?.getMap()?.getContainer();
         if (!container) return;
 
         const applyLabel = (selector: string, label: string) => {
-            const btn = container.querySelector<HTMLButtonElement>(selector);
-            if (!btn) return;
-            if (btn.getAttribute("title") !== label) {
-                btn.setAttribute("title", label);
+            const el = container.querySelector<HTMLElement>(selector);
+            if (!el) return;
+            if (el.getAttribute("title") !== label) {
+                el.setAttribute("title", label);
             }
-            if (btn.getAttribute("aria-label") !== label) {
-                btn.setAttribute("aria-label", label);
+            if (el.getAttribute("aria-label") !== label) {
+                el.setAttribute("aria-label", label);
             }
         };
 
@@ -214,9 +215,14 @@ export default function Map({
             applyLabel(".maplibregl-ctrl-zoom-in", UI_TEXT.MAP.ZOOM_IN_TITLE);
             applyLabel(".maplibregl-ctrl-zoom-out", UI_TEXT.MAP.ZOOM_OUT_TITLE);
             applyLabel(".maplibregl-ctrl-compass", UI_TEXT.MAP.COMPASS_TITLE);
-            const attribCtrl = container.querySelector<HTMLElement>(".maplibregl-ctrl-attrib.maplibregl-compact-show");
-            if (attribCtrl) {
-                attribCtrl.classList.remove("maplibregl-compact-show");
+            applyLabel(".maplibregl-ctrl-attrib-button", "지도 저작권 정보");
+            if (!collapsedInitialAttribRef.current) {
+                const attribCtrl = container.querySelector<HTMLElement>(".maplibregl-ctrl-attrib.maplibregl-compact-show");
+                if (attribCtrl) {
+                    attribCtrl.classList.remove("maplibregl-compact-show");
+                    attribCtrl.removeAttribute("open");
+                    collapsedInitialAttribRef.current = true;
+                }
             }
         };
 

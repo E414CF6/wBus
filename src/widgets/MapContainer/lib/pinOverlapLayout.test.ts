@@ -51,4 +51,12 @@ describe("pinOverlapLayout", () => {
         const full = estimateWikiPinDimensions("연세대", "#원주 #셔틀", "full");
         expect(full.height).toBeGreaterThan(compact.height);
     });
+
+    it("caps estimated pill width according to mobile and desktop maxTextWidth", () => {
+        const longTitle = "연세대학교 미래캠퍼스 셔틀버스 정류장 안내";
+        const mobile = estimateWikiPinDimensions(longTitle, "#연세대 #셔틀버스", "full", 112);
+        const desktop = estimateWikiPinDimensions(longTitle, "#연세대 #셔틀버스", "full", 144);
+        expect(mobile.width).toBe(164);
+        expect(desktop.width).toBe(196);
+    });
 });

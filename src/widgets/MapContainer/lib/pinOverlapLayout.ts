@@ -331,6 +331,7 @@ export function estimateWikiPinDimensions(
     title: string,
     tagLine: string,
     mode: "compact" | "full",
+    maxTextWidth = 144,
 ): { width: number; height: number } {
     const estimateTextPx = (text: string, charPx: number) => {
         let px = 0;
@@ -341,12 +342,13 @@ export function estimateWikiPinDimensions(
     };
 
     if (mode === "compact" || !tagLine) {
-        const w = Math.min(182, Math.max(106, Math.ceil(estimateTextPx(title, 10.5)) + 48));
+        const titleW = Math.min(maxTextWidth, estimateTextPx(title, 10.5));
+        const w = Math.min(maxTextWidth + 48, Math.max(96, Math.ceil(titleW) + 48));
         return {width: w, height: 34};
     }
 
-    const titleW = estimateTextPx(title, 10.5);
-    const tagW = estimateTextPx(tagLine, 8.8);
-    const w = Math.min(220, Math.max(122, Math.ceil(Math.max(titleW, tagW)) + 52));
+    const titleW = Math.min(maxTextWidth, estimateTextPx(title, 10.5));
+    const tagW = Math.min(maxTextWidth, estimateTextPx(tagLine, 8.8));
+    const w = Math.min(maxTextWidth + 52, Math.max(112, Math.ceil(Math.max(titleW, tagW)) + 52));
     return {width: w, height: 46};
 }

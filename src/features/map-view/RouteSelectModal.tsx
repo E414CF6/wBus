@@ -168,6 +168,11 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
         </div>
     );
 
+    const currentRouteMeta = routeMetaMap.get(selectedRoute);
+    const currentOrigin = currentRouteMeta?.origin?.trim();
+    const currentDestination = currentRouteMeta?.destination?.trim();
+    const isCatalogEmpty = sortedAllRoutes.length === 0 && !searchQuery.trim();
+
     const modalFooter = (
         <>
             <div className="flex items-center gap-1.5 truncate">
@@ -177,7 +182,9 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
                     <strong className="text-slate-900 dark:text-white font-extrabold">
                         {UI_TEXT.COMMON.ROUTE_LABEL(selectedRoute)}
                     </strong>
-                    {" "}({routeMetaMap.get(selectedRoute)?.origin} ↔ {routeMetaMap.get(selectedRoute)?.destination})
+                    {currentOrigin && currentDestination
+                        ? ` (${currentOrigin} ↔ ${currentDestination})`
+                        : null}
                 </span>
             </div>
             <span
@@ -302,14 +309,18 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
                     <div className="flex flex-col items-center justify-center py-14 text-center text-slate-400">
                         <Bus className="w-10 h-10 mb-2.5 stroke-[1.4] opacity-40"/>
                         <p className="text-sm font-black text-slate-700 dark:text-slate-200">
-                            {UI_TEXT.ROUTE_SELECT.NO_RESULTS_TITLE}
+                            {isCatalogEmpty
+                                ? "노선 목록을 불러오지 못했습니다."
+                                : UI_TEXT.ROUTE_SELECT.NO_RESULTS_TITLE}
                         </p>
                         <p className="text-xs mt-1 text-slate-500 dark:text-slate-400">
-                            {effectiveCategory === "BOOKMARKS"
-                                ? UI_TEXT.ROUTE_SELECT.NO_BOOKMARKS_DESC
-                                : UI_TEXT.ROUTE_SELECT.NO_RESULTS_DESC}
+                            {isCatalogEmpty
+                                ? "잠시 후 다시 시도해 주세요."
+                                : effectiveCategory === "BOOKMARKS"
+                                    ? UI_TEXT.ROUTE_SELECT.NO_BOOKMARKS_DESC
+                                    : UI_TEXT.ROUTE_SELECT.NO_RESULTS_DESC}
                         </p>
-                        {effectiveCategory !== "ALL" && (
+                        {!isCatalogEmpty && effectiveCategory !== "ALL" && (
                             <button
                                 type="button"
                                 onClick={() => {

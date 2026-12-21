@@ -1,5 +1,5 @@
 import React from "react";
-import {Bus, RefreshCw, X} from "lucide-react";
+import {Bus, PanelLeftClose, RefreshCw, X} from "lucide-react";
 import type {RouteColorConfig} from "@entities/route/routeColor";
 import {UI_TEXT} from "@shared/config/locale";
 
@@ -14,6 +14,7 @@ interface BusDrawerHeaderProps {
     colorTheme?: RouteColorConfig;
     onRefresh: () => void;
     onClose: () => void;
+    onCollapseDesktopSidebar?: () => void;
 }
 
 export const BusDrawerHeader: React.FC<BusDrawerHeaderProps> = ({
@@ -27,6 +28,7 @@ export const BusDrawerHeader: React.FC<BusDrawerHeaderProps> = ({
                                                                     colorTheme,
                                                                     onRefresh,
                                                                     onClose,
+                                                                    onCollapseDesktopSidebar,
                                                                 }) => {
     const metaThemeBg = colorTheme?.bg ?? "bg-blue-600 dark:bg-blue-500";
     const metaThemeText = colorTheme?.text ?? "text-blue-600 dark:text-blue-400";
@@ -76,11 +78,11 @@ export const BusDrawerHeader: React.FC<BusDrawerHeaderProps> = ({
             </div>
 
             {/* Right Top Action Buttons */}
-            <div className="flex items-center gap-1.5 shrink-0 ml-2">
+            <div className="flex items-center gap-1 shrink-0 ml-2">
                 <button
                     type="button"
                     onClick={onRefresh}
-                    className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.07] dark:hover:bg-white/[0.14] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer active:scale-90"
+                    className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.07] dark:hover:bg-white/[0.14] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer active:scale-90"
                     title={UI_TEXT.MAP_VIEW.BUS_DRAWER.REFRESH_LIVE_TITLE}
                     aria-label={UI_TEXT.MAP_VIEW.BUS_DRAWER.REFRESH_LIVE_TITLE}
                 >
@@ -88,10 +90,21 @@ export const BusDrawerHeader: React.FC<BusDrawerHeaderProps> = ({
                         className={`w-3.5 h-3.5 ${isRefreshing ? `animate-spin ${metaThemeText}` : ""}`}
                     />
                 </button>
+                {onCollapseDesktopSidebar && (
+                    <button
+                        type="button"
+                        onClick={onCollapseDesktopSidebar}
+                        className="hidden lg:flex w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.07] dark:hover:bg-white/[0.14] items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer active:scale-90"
+                        title="사이드바 접기"
+                        aria-label="사이드바 접기"
+                    >
+                        <PanelLeftClose className="w-4 h-4"/>
+                    </button>
+                )}
                 <button
                     type="button"
                     onClick={onClose}
-                    className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.07] dark:hover:bg-white/[0.14] flex lg:hidden items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer active:scale-90"
+                    className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.07] dark:hover:bg-white/[0.14] flex lg:hidden items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer active:scale-90"
                     title={UI_TEXT.COMMON.CLOSE}
                     aria-label={UI_TEXT.COMMON.CLOSE}
                 >

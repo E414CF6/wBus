@@ -426,9 +426,11 @@ export const CitySelectModal: React.FC<CitySelectModalProps> = ({isOpen, onClose
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 truncate mt-0.5">
-                                            {city.province}
-                                        </p>
+                                        {city.province !== city.name && (
+                                            <p className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                                                {city.province}
+                                            </p>
+                                        )}
                                     </button>
 
                                     {/* Action Buttons: Favorite Star & Active Selection Check */}

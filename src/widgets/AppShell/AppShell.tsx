@@ -23,6 +23,7 @@ import {MapPoiBottomSheet} from "@widgets/MapContainer/ui/MapPoiBottomSheet";
 import type {SelectedMapPoi} from "@widgets/MapContainer/lib/poiLayerUtils";
 import {useWikiPinWorkspace, WikiWorkspaceOverlay} from "@widgets/WikiWorkspace";
 import {useAppNavigation} from "./hooks/useAppNavigation";
+import {useGlobalShortcuts} from "./hooks/useGlobalShortcuts";
 
 const MapView = dynamic(() => import("@widgets/MapContainer/Map"), {
     ssr: false,
@@ -158,7 +159,9 @@ function AppShellContent() {
     const {map} = useAppMapContext();
     const {settings} = useAppSettings();
     const {focusStopSeq} = useMapUIState();
-    const {focusStop} = useMapUIActions();
+    const {focusStop, requestOpenRoutePicker} = useMapUIActions();
+
+    useGlobalShortcuts({onOpenRoutePicker: requestOpenRoutePicker});
 
     const isYonseiPage = activeTab === "yonsei";
 

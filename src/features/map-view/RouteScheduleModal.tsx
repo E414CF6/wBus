@@ -150,6 +150,56 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
 
     const [tableSearch, setTableSearch] = useState("");
     const tableRef = useRef<HTMLDivElement>(null);
+    const bodyScrollRef = useRef<HTMLDivElement>(null);
+    const summaryContainerRef = useRef<HTMLDivElement>(null);
+
+    // Auto-scroll summary timetable grid to current/next departure hour row when opening or switching location
+    useEffect(() => {
+        if (!isOpen || viewMode !== "summary" || isLoading || !activeVariant) return;
+        const container = summaryContainerRef.current;
+        const scrollRoot = bodyScrollRef.current;
+        if (!container || !scrollRoot) return;
+
+        const rafId = requestAnimationFrame(() => {
+            const rows = Array.from(container.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+            if (rows.length === 0) return;
+
+            const currentBadge = UI_TEXT.TIMETABLE.CURRENT_HOUR_BADGE;
+            const nextBadge = UI_TEXT.TIMETABLE.NEXT_BADGE;
+
+            let targetRow: HTMLTableRowElement | undefined = rows.find((row) =>
+                Array.from(row.querySelectorAll("span")).some((s) => s.textContent?.trim() === currentBadge)
+            );
+            if (!targetRow) {
+                targetRow = rows.find((row) =>
+                    Array.from(row.querySelectorAll("span")).some((s) => s.textContent?.trim() === nextBadge)
+                );
+            }
+            if (!targetRow) {
+                const currentHour = new Date().getHours();
+                targetRow = rows.find((row) => {
+                    const hourText = row.querySelector("td")?.textContent ?? "";
+                    const parsed = parseInt(hourText, 10);
+                    return !Number.isNaN(parsed) && parsed >= currentHour;
+                });
+            }
+            if (!targetRow) return;
+
+            const rootRect = scrollRoot.getBoundingClientRect();
+            const rowRect = targetRow.getBoundingClientRect();
+            const desiredTop =
+                scrollRoot.scrollTop +
+                (rowRect.top - rootRect.top) -
+                Math.max(0, (rootRect.height - rowRect.height) / 2);
+
+            scrollRoot.scrollTo({
+                top: Math.max(0, desiredTop),
+                behavior: "auto",
+            });
+        });
+
+        return () => cancelAnimationFrame(rafId);
+    }, [isOpen, viewMode, hourlyLocation, activeVariant, isLoading]);
 
     const filteredTimetable = useMemo(() => {
         if (!activeVariant?.timetable) return [];
@@ -175,9 +225,16 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
     }, []);
 
     const renderBodyContent = () => (
-        <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 sm:space-y-4 custom-scrollbar flex-1 min-h-0">
-            {/* 원주시 교통정보센터 공지사항 배너 */}
-            <NoticeBanner onClick={handleOpenNotice}/>
+        <div
+            ref={bodyScrollRef}
+            className="p-3 sm:p-4 overflow-y-auto space-y-2.5 sm:space-y-3 custom-scrollbar flex-1 min-h-0"
+        >
+            {/* 원주시 교통정보센터 공지사항 배너 (콤팩트·노선 우선 정렬) */}
+            <NoticeBanner
+                onClick={handleOpenNotice}
+                compact
+                prioritizeKeyword={routeName}
+            />
 
             {isLoading ? (
                 <div className="py-16 text-center text-xs font-bold text-slate-400">
@@ -202,7 +259,7 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
 
                     {/* View Switcher & Day Type Selector Bar */}
                     <div
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-black/5 dark:border-white/5 pb-2.5"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-black/5 dark:border-white/5 pb-2"
                     >
                         <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-white/5 p-1 shrink-0">
                             <button
@@ -251,38 +308,7 @@ export const RouteScheduleModal: React.FC<RouteScheduleModalProps> = ({
 
                     {/* View 1: 시간대별 요약 그리드 */}
                     {viewMode === "summary" && (
-                        <div className="space-y-3">
-                            <div
-                                className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-black/5 dark:border-white/5">
-                                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300 shrink-0">
-                                    {UI_TEXT.TIMETABLE.DEPARTURE_CRITERIA_LABEL}
-                                </span>
-                                <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                        type="button"
-                                        onClick={() => setHourlyLocation("dest")}
-                                        className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer whitespace-nowrap ${
-                                            hourlyLocation === "dest"
-                                                ? "bg-amber-600 text-white shadow-xs"
-                                                : "bg-white dark:bg-white/10 text-slate-600 dark:text-slate-300"
-                                        }`}
-                                    >
-                                        {UI_TEXT.TIMETABLE.TURNAROUND_DEP_BTN(destName)}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setHourlyLocation("origin")}
-                                        className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer whitespace-nowrap ${
-                                            hourlyLocation === "origin"
-                                                ? "bg-blue-600 text-white shadow-xs"
-                                                : "bg-white dark:bg-white/10 text-slate-600 dark:text-slate-300"
-                                        }`}
-                                    >
-                                        {UI_TEXT.TIMETABLE.ORIGIN_DEP_BTN(originName)}
-                                    </button>
-                                </div>
-                            </div>
-
+                        <div ref={summaryContainerRef}>
                             <DualHourlyTimetableBlock
                                 route={activeVariant}
                                 allRoutes={scheduleRoutes}

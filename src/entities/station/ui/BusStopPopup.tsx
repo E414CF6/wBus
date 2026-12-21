@@ -6,7 +6,7 @@ import {UI_TEXT} from "@shared/config/locale";
 
 import {formatVehicleType, secondsToMinutes} from "@shared/utils/formatters";
 
-import {AlertTriangle, Bus, ChevronRight, Clock, MapPin, RefreshCw} from "lucide-react";
+import {AlertTriangle, Bus, Check, ChevronRight, Clock, MapPin, RefreshCw} from "lucide-react";
 import {useEffect, useMemo, useState} from "react";
 
 // Sets the theme based on arrival time in minutes
@@ -34,8 +34,8 @@ const getStatusTheme = (minutes: number) => {
     };
 };
 
-function formatCountdownText(remainingSecs: number): { mainText: string; subText?: string; isImminent: boolean } {
-    if (remainingSecs <= 45) {
+export function formatCountdownText(remainingSecs: number): { mainText: string; subText?: string; isImminent: boolean } {
+    if (remainingSecs <= 59) {
         return {
             mainText: UI_TEXT.BUS_ITEM.ARRIVING_SOON,
             subText: remainingSecs > 0 ? UI_TEXT.TIME.SECONDS_FORMAT(remainingSecs) : undefined,
@@ -46,13 +46,15 @@ function formatCountdownText(remainingSecs: number): { mainText: string; subText
     const secs = remainingSecs % 60;
     if (mins < 5) {
         return {
-            mainText: UI_TEXT.TIME.MINUTES_SECONDS(mins, secs),
+            mainText: secs === 0
+                ? `${mins}${UI_TEXT.TIME.MINUTE_SUFFIX}`
+                : UI_TEXT.TIME.MINUTES_SECONDS(mins, secs),
             isImminent: mins <= 2,
         };
     }
     return {
         mainText: `${mins}${UI_TEXT.TIME.MINUTE_SUFFIX}`,
-        subText: UI_TEXT.TIME.SECONDS_FORMAT(secs),
+        subText: secs === 0 ? undefined : UI_TEXT.TIME.SECONDS_FORMAT(secs),
         isImminent: false,
     };
 }
@@ -124,12 +126,20 @@ function ArrivalItem({
                         </span>
                     )}
                 </div>
-                <div
-                    className="flex items-center text-[10px] text-slate-400 dark:text-slate-500 font-bold group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mt-1.5">
-                    {isCurrentRoute ? UI_TEXT.STOP_POPUP.CURRENT_ROUTE : UI_TEXT.BUS_ITEM.SHOW_ROUTE}
-                    <ChevronRight
-                        className="w-3 h-3 ml-0.5 opacity-60 group-hover:translate-x-0.5 transition-transform"/>
-                </div>
+                {isCurrentRoute ? (
+                    <span
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-blue-100/80 dark:bg-blue-500/20 text-[10px] font-bold text-blue-700 dark:text-blue-300 mt-1.5">
+                        <Check className="w-2.5 h-2.5 stroke-[2.5]"/>
+                        {UI_TEXT.STOP_POPUP.CURRENT_ROUTE}
+                    </span>
+                ) : (
+                    <div
+                        className="flex items-center text-[10px] text-slate-400 dark:text-slate-500 font-bold group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mt-1.5">
+                        {UI_TEXT.BUS_ITEM.SHOW_ROUTE}
+                        <ChevronRight
+                            className="w-3 h-3 ml-0.5 opacity-60 group-hover:translate-x-0.5 transition-transform"/>
+                    </div>
+                )}
             </div>
         </button>
     );

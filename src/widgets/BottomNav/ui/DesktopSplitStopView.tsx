@@ -59,7 +59,7 @@ export const DesktopSplitStopView: React.FC<DesktopSplitStopViewProps> = ({
             className={`w-full border-t border-slate-200/80 dark:border-white/10 flex flex-col overflow-hidden bg-white dark:bg-[#11131a] transition-all duration-300 animate-fadeIn select-none ${
                 isCollapsed
                     ? "h-14 min-h-[56px] flex-none"
-                    : "flex-[48] h-[48%] min-h-[260px]"
+                    : "flex-[60] h-[60%] min-h-[320px]"
             }`}
         >
             <BusStopDetailPanel

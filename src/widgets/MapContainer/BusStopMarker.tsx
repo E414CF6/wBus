@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Layer, Source} from "react-map-gl/maplibre";
-import type {MapLayerMouseEvent} from "maplibre-gl";
+import type {ExpressionFilterSpecification, FilterSpecification, MapLayerMouseEvent} from "maplibre-gl";
 import {useTheme} from "next-themes";
 import {useBusStop, useFavoriteStops, useNearbyStops} from "@entities/station/hooks";
 import type {BusStop} from "@entities/station/types";
@@ -291,6 +291,37 @@ export const BusStopMarker = ({
         favoriteNodeIds,
     ]);
 
+    const activeDomStopNodeIds = useMemo(
+        () => activeDomStops.map((entry) => entry.stop.nodeid).filter(Boolean),
+        [activeDomStops]
+    );
+
+    const activeDomExclusions = useMemo<ExpressionFilterSpecification[]>(
+        () => activeDomStopNodeIds.map((id): ExpressionFilterSpecification => ["!=", ["get", "nodeid"], id]),
+        [activeDomStopNodeIds]
+    );
+
+    const priorityLabelFilter = useMemo<FilterSpecification>(() => {
+        const base: ExpressionFilterSpecification[] = [["==", ["get", "isFavorite"], true]];
+        return activeDomExclusions.length === 0 ? base[0] : ["all", ...base, ...activeDomExclusions];
+    }, [activeDomExclusions]);
+
+    const routeLabelFilter = useMemo<FilterSpecification>(() => {
+        const base: ExpressionFilterSpecification[] = [
+            ["==", ["get", "isRouteStop"], true],
+            ["==", ["get", "isFavorite"], false],
+        ];
+        return ["all", ...base, ...activeDomExclusions];
+    }, [activeDomExclusions]);
+
+    const nearbyLabelFilter = useMemo<FilterSpecification>(() => {
+        const base: ExpressionFilterSpecification[] = [
+            ["==", ["get", "isRouteStop"], false],
+            ["==", ["get", "isFavorite"], false],
+        ];
+        return ["all", ...base, ...activeDomExclusions];
+    }, [activeDomExclusions]);
+
     const allStopsForPairing = useMemo(
         () => [...routeStops, ...favoriteStops, ...nearbyStops],
         [routeStops, favoriteStops, nearbyStops]
@@ -348,7 +379,7 @@ export const BusStopMarker = ({
                         id={STOP_LABEL_PRIORITY_LAYER_ID}
                         type="symbol"
                         minzoom={12.0}
-                        filter={["==", ["get", "isFavorite"], true]}
+                        filter={priorityLabelFilter}
                         layout={{
                             "text-field": ["get", "nodenm"],
                             "text-font": ["Noto Sans Bold"],
@@ -373,7 +404,7 @@ export const BusStopMarker = ({
                         id={STOP_LABEL_ROUTE_LAYER_ID}
                         type="symbol"
                         minzoom={14.2}
-                        filter={["all", ["==", ["get", "isRouteStop"], true], ["==", ["get", "isFavorite"], false]]}
+                        filter={routeLabelFilter}
                         layout={{
                             "text-field": ["get", "nodenm"],
                             "text-font": ["Noto Sans Bold"],
@@ -398,7 +429,7 @@ export const BusStopMarker = ({
                         id={STOP_LABEL_NEARBY_LAYER_ID}
                         type="symbol"
                         minzoom={15.6}
-                        filter={["all", ["==", ["get", "isRouteStop"], false], ["==", ["get", "isFavorite"], false]]}
+                        filter={nearbyLabelFilter}
                         layout={{
                             "text-field": ["get", "nodenm"],
                             "text-font": ["Noto Sans Bold"],

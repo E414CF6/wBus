@@ -82,6 +82,7 @@ export const MarkerItemComponent = memo(function MarkerItemComponent({
             onClick={handleClick}
             headingOverlay={headingOverlay}
             wrapperClassName={wrapperClassName}
+            zIndex={isSelected || isFollowed ? 45 : 32}
         >
             <BusIconDOM
                 routeNumber={bus.routenm || routeName}

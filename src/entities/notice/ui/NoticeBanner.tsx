@@ -9,21 +9,49 @@ interface NoticeBannerProps {
     onClick: (noticeId?: string) => void;
     className?: string;
     compact?: boolean;
+    prioritizeKeyword?: string;
+}
+
+function matchesPriorityKeyword(title: string, rawKeyword?: string): boolean {
+    const keyword = rawKeyword?.trim();
+    if (!keyword || !title) return false;
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // For numeric route identifiers (e.g. "30", "34-1"), avoid matching dates like "2026-04-30" or longer numbers like "130번" / "30-1번"
+    if (/^\d+(?:-\d+)?[a-z]?$/i.test(keyword)) {
+        const routeNumPattern = new RegExp(`(^|[^0-9])${escaped}(?!-[0-9])번`, "i");
+        if (routeNumPattern.test(title)) return true;
+        const multiRoutePattern = new RegExp(`(^|[^0-9-])${escaped}(?!-[0-9])\\s*[,·/]\\s*\\d+`, "i");
+        if (multiRoutePattern.test(title)) return true;
+        return false;
+    }
+    return title.toLowerCase().includes(keyword.toLowerCase());
 }
 
 export const NoticeBanner: React.FC<NoticeBannerProps> = ({
                                                               onClick,
                                                               className = "",
                                                               compact = false,
+                                                              prioritizeKeyword,
                                                           }) => {
     const {data: noticeData, loading} = useNoticeList(1);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isHovered, setIsHovered] = useState(false);
+    const [prevKeyword, setPrevKeyword] = useState(prioritizeKeyword);
 
-    // Sort notices strictly by date descending (YYYY-MM-DD), then by numeric ID descending
+    if (prevKeyword !== prioritizeKeyword) {
+        setPrevKeyword(prioritizeKeyword);
+        setCurrentIndex(0);
+    }
+
+    // Sort notices by priority keyword match first (when provided), then date desc, then numeric ID desc
     const sortedNotices = useMemo(() => {
         if (!noticeData?.notices?.length) return [];
         return [...noticeData.notices].sort((a, b) => {
+            if (prioritizeKeyword) {
+                const aMatch = matchesPriorityKeyword(a.title, prioritizeKeyword) ? 0 : 1;
+                const bMatch = matchesPriorityKeyword(b.title, prioritizeKeyword) ? 0 : 1;
+                if (aMatch !== bMatch) return aMatch - bMatch;
+            }
             if (a.date && b.date && a.date !== b.date) {
                 return b.date.localeCompare(a.date);
             }
@@ -31,7 +59,7 @@ export const NoticeBanner: React.FC<NoticeBannerProps> = ({
             const idB = parseInt(b.id, 10) || 0;
             return idB - idA;
         });
-    }, [noticeData?.notices]);
+    }, [noticeData?.notices, prioritizeKeyword]);
 
     // Keep top 5 latest notices for cycling carousel
     const latestNotices = useMemo(() => sortedNotices.slice(0, 5), [sortedNotices]);
@@ -75,6 +103,71 @@ export const NoticeBanner: React.FC<NoticeBannerProps> = ({
         e.stopPropagation();
         setCurrentIndex(idx);
     };
+
+    if (compact) {
+        return (
+            <div
+                onMouseEnter={() => setIsHovered(true)}
+                onMouseLeave={() => setIsHovered(false)}
+                onClick={() => onClick(currentNotice?.id)}
+                className={`group relative overflow-hidden rounded-xl px-2.5 py-1.5 sm:px-3 min-h-[42px] border border-amber-500/25 dark:border-amber-400/20 bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-amber-600/10 dark:from-amber-500/15 dark:via-orange-500/10 dark:to-amber-500/5 shadow-xs hover:border-amber-500/45 transition-all duration-200 cursor-pointer select-none flex items-center gap-2 ${className}`}
+            >
+                <div
+                    className="flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-xs shrink-0"
+                >
+                    <Megaphone className="w-3.5 h-3.5 stroke-[2.2]"/>
+                </div>
+
+                <span
+                    className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0"
+                >
+                    {UI_TEXT.NOTICE.PINNED_BADGE}
+                </span>
+
+                {loading ? (
+                    <div className="h-3.5 flex-1 max-w-52 bg-amber-500/15 rounded animate-pulse"/>
+                ) : (
+                    <span className="flex-1 min-w-0 truncate text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">
+                        {currentNotice ? currentNotice.title : UI_TEXT.NOTICE.LATEST_ITS}
+                    </span>
+                )}
+
+                <div className="flex items-center gap-1 shrink-0">
+                    {latestNotices.length > 1 && (
+                        <div className="flex items-center bg-amber-500/10 dark:bg-amber-400/10 rounded-md p-0.5">
+                            <button
+                                type="button"
+                                onClick={handlePrev}
+                                aria-label={UI_TEXT.NOTICE.PREV_NOTICE_ARIA}
+                                className="p-0.5 rounded hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 transition-colors cursor-pointer"
+                            >
+                                <ChevronLeft className="w-3.5 h-3.5"/>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleNext}
+                                aria-label={UI_TEXT.NOTICE.NEXT_NOTICE_ARIA}
+                                className="p-0.5 rounded hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 transition-colors cursor-pointer"
+                            >
+                                <ChevronRight className="w-3.5 h-3.5"/>
+                            </button>
+                        </div>
+                    )}
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onClick();
+                        }}
+                        className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500 text-amber-800 dark:text-amber-200 hover:text-white text-[10px] font-black border border-amber-500/25 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                        <span>{UI_TEXT.NOTICE.VIEW_ALL}</span>
+                        <ChevronRight className="w-3 h-3"/>
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div

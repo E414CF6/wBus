@@ -37,6 +37,8 @@ interface BusAnimatedMarkerProps {
     headingOverlay?: React.ReactNode;
     /** Wrapper class for sizing/highlighting both heading overlay and upright children */
     wrapperClassName?: string;
+    /** Optional CSS z-index for the marker container (defaults to 32, below timetable pins at 38). */
+    zIndex?: number;
     children?: React.ReactNode;
 }
 
@@ -64,6 +66,7 @@ function BusAnimatedMarker({
                                onPositionChange,
                                headingOverlay,
                                wrapperClassName,
+                               zIndex = 32,
                                children,
                            }: BusAnimatedMarkerProps) {
     // Ref to MapLibre marker for direct DOM updates (bypasses React)
@@ -157,7 +160,7 @@ function BusAnimatedMarker({
         rotationAlignment={headingOverlay ? "viewport" : "map"}
         onClick={handleMarkerClick}
         anchor="center"
-        style={{pointerEvents: "auto", zIndex: 35}}
+        style={{pointerEvents: "auto", zIndex}}
     >
         {headingOverlay ? (
             <div className={wrapperClassName}>

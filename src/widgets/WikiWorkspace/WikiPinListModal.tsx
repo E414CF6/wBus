@@ -178,13 +178,32 @@ export const WikiPinListModal: React.FC<WikiPinListModalProps> = ({
 
                 {/* Pin List */}
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 pr-0.5 custom-scrollbar">
-                    {isLoading && pins.length === 0 ? (
-                        <div className="py-12 text-center space-y-2">
-                            <div
-                                className="w-7 h-7 mx-auto rounded-full border-2 border-[#003876] border-t-transparent animate-spin"/>
-                            <p className="text-xs font-bold text-slate-400">
-                                {UI_TEXT.WIKI.PIN_LIST_MODAL.LOADING}
-                            </p>
+                    {isLoading && !data ? (
+                        <div
+                            className="space-y-2"
+                            role="status"
+                            aria-label={UI_TEXT.WIKI.PIN_LIST_MODAL.LOADING}
+                        >
+                            {[0, 1, 2].map((skeletonIdx) => (
+                                <div
+                                    key={skeletonIdx}
+                                    className="flex items-center gap-3 p-2.5 sm:p-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-white/[0.03] animate-pulse"
+                                >
+                                    <div className="w-9 h-9 rounded-xl bg-slate-200/80 dark:bg-white/10 shrink-0"/>
+                                    <div className="flex-1 min-w-0 space-y-2">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-3.5 w-32 sm:w-44 rounded-md bg-slate-200/80 dark:bg-white/10"/>
+                                            <div className="h-3.5 w-8 rounded-md bg-slate-100 dark:bg-white/[0.06]"/>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <div className="h-3.5 w-12 rounded-md bg-slate-100 dark:bg-white/[0.07]"/>
+                                            <div className="h-3.5 w-14 rounded-md bg-slate-100 dark:bg-white/[0.07]"/>
+                                        </div>
+                                        <div className="h-3 w-3/4 rounded-md bg-slate-100 dark:bg-white/[0.05]"/>
+                                    </div>
+                                    <div className="w-12 h-7 rounded-xl bg-slate-200/70 dark:bg-white/10 shrink-0"/>
+                                </div>
+                            ))}
                         </div>
                     ) : pins.length === 0 ? (
                         <div className="py-12 text-center space-y-3">
@@ -205,6 +224,23 @@ export const WikiPinListModal: React.FC<WikiPinListModalProps> = ({
                     ) : (
                         pins.map((page) => {
                             const theme = resolveWikiPinTheme(page.pinColor);
+                            const metaItems: string[] = [];
+                            if (page.linkedRouteCount > 0) {
+                                metaItems.push(
+                                    UI_TEXT.WIKI.PIN_LIST_MODAL.LINKED_ROUTES_COUNT(page.linkedRouteCount).replace(/^·\s*/, "")
+                                );
+                            }
+                            if (page.boardingStopCount > 0) {
+                                metaItems.push(
+                                    UI_TEXT.WIKI.PIN_LIST_MODAL.BOARDING_STOPS_COUNT(page.boardingStopCount).replace(/^·\s*/, "")
+                                );
+                            }
+                            if (page.hasShuttle) {
+                                metaItems.push(
+                                    UI_TEXT.WIKI.PIN_LIST_MODAL.HAS_SHUTTLE.replace(/^·\s*/, "")
+                                );
+                            }
+                            const hasRichMetadata = metaItems.length > 0;
 
                             return (
                                 <div
@@ -255,19 +291,16 @@ export const WikiPinListModal: React.FC<WikiPinListModalProps> = ({
 
                                             <div
                                                 className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
-                                                {typeof page.lat === "number" && typeof page.lng === "number" && (
-                                                    <span className="font-mono tabular-nums">
-                                                        {page.lat.toFixed(4)}, {page.lng.toFixed(4)}
-                                                    </span>
+                                                {hasRichMetadata ? (
+                                                    <span>{metaItems.join(" · ")}</span>
+                                                ) : (
+                                                    typeof page.lat === "number" &&
+                                                    typeof page.lng === "number" && (
+                                                        <span className="text-[9.5px] font-mono tabular-nums text-slate-400/80 dark:text-slate-500/80">
+                                                            {page.lat.toFixed(4)}, {page.lng.toFixed(4)}
+                                                        </span>
+                                                    )
                                                 )}
-                                                {page.linkedRouteCount > 0 && (
-                                                    <span>{UI_TEXT.WIKI.PIN_LIST_MODAL.LINKED_ROUTES_COUNT(page.linkedRouteCount)}</span>
-                                                )}
-                                                {page.boardingStopCount > 0 && (
-                                                    <span>{UI_TEXT.WIKI.PIN_LIST_MODAL.BOARDING_STOPS_COUNT(page.boardingStopCount)}</span>
-                                                )}
-                                                {page.hasShuttle &&
-                                                    <span>{UI_TEXT.WIKI.PIN_LIST_MODAL.HAS_SHUTTLE}</span>}
                                             </div>
                                         </div>
                                     </button>

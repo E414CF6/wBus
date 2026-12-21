@@ -194,7 +194,7 @@ export const YonseiRouteCard: React.FC<YonseiRouteCardProps> = memo(({
                                     )}
                                     {nextInfo.waitMins === 0
                                         ? UI_TEXT.YONSEI.STATUS_DEPARTING_SOON
-                                        : UI_TEXT.TIMETABLE.WAIT_MINUTES(nextInfo.waitMins)}
+                                        : UI_TEXT.TIME.WAIT_MINUTES_AFTER(nextInfo.waitMins)}
                                 </span>
                             )}
                         </div>
@@ -211,7 +211,7 @@ export const YonseiRouteCard: React.FC<YonseiRouteCardProps> = memo(({
                                     className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold border border-amber-500/20 truncate max-w-[130px]"
                                     title={nextInfo.entry.notes}
                                 >
-                                    {nextInfo.entry.notes}
+                                    {nextInfo.entry.notes.split("*")[0].trim() || nextInfo.entry.notes}
                                 </span>
                             )}
                         </div>

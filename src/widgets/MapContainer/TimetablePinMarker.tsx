@@ -138,7 +138,7 @@ const TerminusPin: React.FC<TerminusPinProps> = memo(({role, stop, formattedName
             longitude={stop.gpslong}
             latitude={stop.gpslati}
             anchor="bottom"
-            style={{zIndex: 26, pointerEvents: "auto", cursor: "pointer"}}
+            style={{zIndex: 38, pointerEvents: "auto", cursor: "pointer"}}
             onClick={(e) => {
                 e.originalEvent?.stopPropagation();
                 onOpen(role);

@@ -9,7 +9,7 @@ import {useFavoriteStops} from "@entities/station/hooks";
 import type {FavoriteStop} from "@entities/station/types";
 import {getNextDeparture, useSchedule} from "@entities/schedule";
 import {useAppMapContext} from "@shared/context/AppMapContext";
-import {useMapUIActions} from "@shared/context/MapUIContext";
+import {useMapUIActions, useMapUIState} from "@shared/context/MapUIContext";
 import {useRecentRoutes, useRouteBookmarks, useRouteVariations} from "@entities/route";
 import {MarqueeText} from "@shared/ui/MarqueeText";
 import {useIsClient} from "@shared/ui/useIsClient";
@@ -56,6 +56,7 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
     const {currentCity} = useCityContext();
     const {hasDetailedTimetable, defaultQuickRoutes} = useCityFeatures();
     const {map} = useAppMapContext();
+    const {isDesktopSidebarCollapsed} = useMapUIState();
     const {focusStop} = useMapUIActions();
     const isClient = useIsClient();
     const [isVariantMenuOpen, setIsVariantMenuOpen] = useState(false);
@@ -271,9 +272,13 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
         <>
             <header
                 ref={headerRef}
-                className={`absolute top-[calc(env(safe-area-inset-top,0px)+0.75rem)] left-1/2 lg:left-[calc(50%+198px)] xl:left-[calc(50%+218px)] -translate-x-1/2 ${
+                className={`absolute top-[calc(env(safe-area-inset-top,0px)+0.75rem)] left-1/2 ${
+                    isDesktopSidebarCollapsed
+                        ? "lg:left-1/2 sm:max-w-[calc(100vw-9rem)] lg:max-w-[calc(100vw-380px)] xl:max-w-[calc(100vw-400px)]"
+                        : "lg:left-[calc(50%+198px)] xl:left-[calc(50%+218px)] sm:max-w-[calc(100vw-9rem)] lg:max-w-[calc(100vw-460px)] xl:max-w-[calc(100vw-500px)]"
+                } -translate-x-1/2 ${
                     isVariantMenuOpen ? "z-[80]" : "z-50"
-                } pointer-events-auto flex flex-col items-center gap-1.5 w-[calc(100vw-1rem)] sm:w-auto sm:max-w-[calc(100vw-9rem)] lg:max-w-[calc(100vw-460px)] xl:max-w-[calc(100vw-500px)] animate-fadeIn select-none`}
+                } pointer-events-auto flex flex-col items-center gap-1.5 w-[calc(100vw-1rem)] sm:w-auto animate-fadeIn select-none transition-[left] duration-300 ease-out`}
             >
                 {/* 1. Main Route Overview Glass Card */}
                 <div
@@ -303,7 +308,7 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
                                     : `${meta.origin} ↔ ${meta.destination}`
                             }
                         >
-                            <span className="sr-only"> - {UI_TEXT.MAP_VIEW.ROUTE_HEADER.VARIANT_SWITCH_ARIA}</span>
+                            <span className="sr-only">{UI_TEXT.MAP_VIEW.ROUTE_HEADER.VARIANT_SWITCH_ARIA}</span>
                             <span
                                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white ${meta.colorTheme.bg} ${meta.colorTheme.shadow || "shadow-[0_4px_12px_rgba(0,0,0,0.15)]"}`}
                                 aria-hidden="true"
@@ -312,7 +317,7 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
                             </span>
                             <div className="flex min-w-0 flex-1 flex-col justify-center">
                                 <span
-                                    className={`mb-0.5 text-[9px] font-black uppercase tracking-wider ${meta.colorTheme.text}`}>
+                                    className={`mb-0.5 text-[10.5px] font-black uppercase tracking-wider leading-tight ${meta.colorTheme.text}`}>
                                     {selectedRoute}
                                 </span>
                                 <div className="flex items-center gap-1.5 min-w-0 max-w-full">
@@ -376,7 +381,7 @@ export const MapRouteHeader: React.FC<MapRouteHeaderProps> = ({
                                     e.stopPropagation();
                                     setIsVariantMenuOpen((prev) => !prev);
                                 }}
-                                className="inline-flex items-center justify-center min-w-6 min-h-6 p-1.5 rounded-full text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+                                className="inline-flex items-center justify-center min-w-8 min-h-8 p-1.5 rounded-full text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
                                 title={UI_TEXT.MAP_VIEW.ROUTE_HEADER.VARIANT_LIST_TITLE}
                                 aria-label={UI_TEXT.MAP_VIEW.ROUTE_HEADER.VARIANT_LIST_ARIA}
                             >
