@@ -32,7 +32,9 @@ export interface CacheOptions<T = unknown> {
     awaitL2Write?: boolean;
 }
 
-const MEMORY_CACHE_MAX_KEYS = 2000;
+const LIVE_CACHE_MAX_KEYS = 1500;
+const STATIC_CACHE_MAX_KEYS = 500;
+const MEMORY_CACHE_MAX_KEYS = LIVE_CACHE_MAX_KEYS + STATIC_CACHE_MAX_KEYS;
 const REVALIDATE_COOLDOWN_MS = 1000;
 const REVALIDATE_STATE_TTL_MS = 60 * 60 * 1000;
 
@@ -72,17 +74,45 @@ function wasInvalidatedSince(key: string, sinceSeq: number): boolean {
 }
 
 const pendingRequests = new Map<string, PendingRequestEntry>();
-const memoryCache = new CacheManager<CachedData<unknown>>(MEMORY_CACHE_MAX_KEYS);
+// Isolate high-churn live telemetry from long-lived route/polyline catalogs so arrival bursts cannot evict static assets.
+const liveMemoryCache = new CacheManager<CachedData<unknown>>(LIVE_CACHE_MAX_KEYS);
+const staticMemoryCache = new CacheManager<CachedData<unknown>>(STATIC_CACHE_MAX_KEYS);
 const revalidateState = new CacheManager<{ nextAllowedAt: number; failureCount: number }>({
     maxSize: MEMORY_CACHE_MAX_KEYS,
     ttlMs: REVALIDATE_STATE_TTL_MS,
 });
 
+function isLiveCacheKey(key: string): boolean {
+    return key.startsWith("bus:") || key.startsWith("arrival:");
+}
+
+function getPoolForKey(key: string): CacheManager<CachedData<unknown>> {
+    return isLiveCacheKey(key) ? liveMemoryCache : staticMemoryCache;
+}
+
+const cacheStats = {
+    l1Hits: 0,
+    l1StaleHits: 0,
+    l2Hits: 0,
+    l2StaleHits: 0,
+    originFetches: 0,
+    staleFallbacks: 0,
+};
+
+export function resetCacheStatsForTest(): void {
+    cacheStats.l1Hits = 0;
+    cacheStats.l1StaleHits = 0;
+    cacheStats.l2Hits = 0;
+    cacheStats.l2StaleHits = 0;
+    cacheStats.originFetches = 0;
+    cacheStats.staleFallbacks = 0;
+}
+
 /**
  * Synchronously inspect L1 Memory Cache without triggering a fetch.
  */
 export function peekCached<T>(key: string, maxAgeSeconds?: number): CachedData<T> | null {
-    const memEntry = memoryCache.get(key) as CachedData<T> | null;
+    const memEntry = getPoolForKey(key).get(key) as CachedData<T> | null;
     if (!memEntry) return null;
     const ageMs = Date.now() - memEntry.timestamp;
     if (maxAgeSeconds !== undefined && ageMs > maxAgeSeconds * 1000) {
@@ -107,16 +137,23 @@ export function setCached<T>(key: string, data: T): CachedData<T> {
             ageMs: 0,
         },
     };
-    memoryCache.set(key, entry);
+    getPoolForKey(key).set(key, entry);
     return entry;
 }
 
 export function getL1CacheMetrics() {
+    const liveKeys = liveMemoryCache.size;
+    const staticKeys = staticMemoryCache.size;
     return {
-        memoryKeys: memoryCache.size,
+        memoryKeys: liveKeys + staticKeys,
         maxMemoryKeys: MEMORY_CACHE_MAX_KEYS,
+        pools: {
+            live: {keys: liveKeys, maxKeys: LIVE_CACHE_MAX_KEYS},
+            static: {keys: staticKeys, maxKeys: STATIC_CACHE_MAX_KEYS},
+        },
         pendingRequests: pendingRequests.size,
         revalidateTrackedKeys: revalidateState.size,
+        counters: {...cacheStats},
     };
 }
 
@@ -125,11 +162,13 @@ function removeMatchingL1Entries(prefixList: string[]): number {
     for (const prefix of prefixList) {
         recordInvalidation(prefix, true);
     }
-    for (const key of memoryCache.keys()) {
-        if (prefixList.some((p) => key.startsWith(p))) {
-            memoryCache.delete(key);
-            revalidateState.delete(key);
-            removed++;
+    for (const pool of [liveMemoryCache, staticMemoryCache]) {
+        for (const key of pool.keys()) {
+            if (prefixList.some((p) => key.startsWith(p))) {
+                pool.delete(key);
+                revalidateState.delete(key);
+                removed++;
+            }
         }
     }
     for (const [key, entry] of pendingRequests.entries()) {
@@ -197,7 +236,7 @@ export async function warmL1BatchFromDistributedCache<T>(
         if (seenKeys.has(item.key)) continue;
         seenKeys.add(item.key);
         const swrSeconds = item.staleWhileRevalidateSeconds ?? DEFAULT_STALE_WHILE_REVALIDATE_SECONDS;
-        const memEntry = memoryCache.get(item.key) as CachedData<T> | null;
+        const memEntry = getPoolForKey(item.key).get(item.key) as CachedData<T> | null;
         if (memEntry) {
             const ageMs = now - memEntry.timestamp;
             if (ageMs <= (item.ttlSeconds + swrSeconds) * 1000) {
@@ -226,7 +265,7 @@ export async function warmL1BatchFromDistributedCache<T>(
         }
         const ageMs = afterFetchNow - l2Entry.timestamp;
         if (ageMs <= (ttlSeconds + swrSeconds) * 1000) {
-            memoryCache.set(key, l2Entry);
+            getPoolForKey(key).set(key, l2Entry);
         } else {
             staleL2Fallbacks.set(key, {
                 ...l2Entry,
@@ -264,19 +303,22 @@ export async function getCachedOrFetch<T>(
 
     // 1. Check L1 Memory Cache
     if (!forceRefresh) {
-        const memEntry = memoryCache.get(key) as CachedData<T> | null;
+        const pool = getPoolForKey(key);
+        const memEntry = pool.get(key) as CachedData<T> | null;
         if (memEntry) {
             const ageMs = now - memEntry.timestamp;
             const ttlMs = ttlSeconds * 1000;
             const swrMs = swrSeconds * 1000;
 
             if (ageMs <= ttlMs) {
+                cacheStats.l1Hits += 1;
                 return {
                     ...memEntry,
                     meta: {status: "hit", layer: "memory", ageMs},
                 };
             }
             if (ageMs <= ttlMs + swrMs) {
+                cacheStats.l1StaleHits += 1;
                 triggerBackgroundRevalidate(key, fetcher, ttlSeconds, memEntry, shouldCache, {
                     swrSeconds,
                     staleIfErrorSeconds,
@@ -308,13 +350,15 @@ export async function getCachedOrFetch<T>(
                 const swrMs = swrSeconds * 1000;
 
                 if (ageMs <= ttlMs + swrMs) {
-                    memoryCache.set(key, l2Entry);
+                    pool.set(key, l2Entry);
                     if (ageMs <= ttlMs) {
+                        cacheStats.l2Hits += 1;
                         return {
                             ...l2Entry,
                             meta: {status: "hit", layer: "redis", ageMs},
                         };
                     }
+                    cacheStats.l2StaleHits += 1;
                     triggerBackgroundRevalidate(key, fetcher, ttlSeconds, l2Entry, shouldCache, {
                         swrSeconds,
                         staleIfErrorSeconds,
@@ -346,7 +390,7 @@ export async function getCachedOrFetch<T>(
     }
 
     // 2. Cache Miss: Fetch and store
-    const memEntry = (memoryCache.get(key) as CachedData<T> | null) ?? undefined;
+    const memEntry = (getPoolForKey(key).get(key) as CachedData<T> | null) ?? undefined;
     return fetchAndStore(key, fetcher, ttlSeconds, memEntry, staleIfErrorSeconds, shouldCache, {
         swrSeconds,
         useDistributedCache,
@@ -375,6 +419,7 @@ async function fetchAndStore<T>(
 
     const requestPromise = (async (): Promise<CachedData<T>> => {
         try {
+            cacheStats.originFetches += 1;
             const data = await fetcher();
             const invalidated = pendingEntry.cancelled || wasInvalidatedSince(key, startSeq);
             const cacheable = !invalidated && (shouldCache ? shouldCache(data) : true);
@@ -389,7 +434,7 @@ async function fetchAndStore<T>(
             };
 
             if (cacheable) {
-                memoryCache.set(key, entry);
+                getPoolForKey(key).set(key, entry);
                 if (l2Options?.useDistributedCache) {
                     const totalL2Ttl = ttlSeconds + Math.max(l2Options.swrSeconds ?? 0, staleIfErrorSeconds);
                     if (l2Options.awaitL2Write) {
@@ -405,6 +450,7 @@ async function fetchAndStore<T>(
                 const ageMs = Date.now() - staleFallback.timestamp;
                 const maxStaleMs = (ttlSeconds + staleIfErrorSeconds) * 1000;
                 if (ageMs <= maxStaleMs) {
+                    cacheStats.staleFallbacks += 1;
                     return {
                         ...staleFallback,
                         meta: {

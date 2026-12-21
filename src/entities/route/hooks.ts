@@ -34,10 +34,44 @@ const CITY_ROUTES_SWR_OPTIONS = {
     errorRetryCount: 3,
 } as const;
 
+function useCityRoutesQuery(cityCode: string = "32020", enabled: boolean = true) {
+    const isHydrated = useIsClient();
+    const fallback = useMemo(
+        () => (isHydrated && enabled ? getCachedCityRoutesSync(cityCode) ?? undefined : undefined),
+        [isHydrated, enabled, cityCode]
+    );
+    const key = enabled ? `cityRoutes:${cityCode}` : null;
+
+    const {data, error, isLoading, mutate} = useSWR<CityRoutesPayload>(
+        key,
+        () => fetchCityRoutesData(cityCode),
+        {
+            ...CITY_ROUTES_SWR_OPTIONS,
+            fallbackData: fallback,
+        }
+    );
+
+    if (error && APP_CONFIG.IS_DEV) {
+        console.error("[useCityRoutesQuery] Error fetching city routes", error);
+    }
+
+    return {
+        data: isHydrated ? data : undefined,
+        error,
+        isLoading: isHydrated && enabled && isLoading && !data,
+        mutate,
+    };
+}
+
 export function useRouteInfo(routeName: string, enabled: boolean = true, cityCode: string = "32020"): RouteInfo | null {
     const isHydrated = useIsClient();
     // 1. Subscribe to the unified city route map so if city routes are loaded, we get routeIds with 0 extra network requests
-    const routeMap = useBusRouteMap(enabled, cityCode);
+    const {data: cityRoutesData, isLoading: isCityRoutesLoading} = useCityRoutesQuery(cityCode, enabled);
+    const rawRouteNumbers = cityRoutesData?.route_numbers;
+    const routeMap = useMemo(() => {
+        if (!rawRouteNumbers) return null;
+        return filterRouteNumbersMapByCity(cityCode, rawRouteNumbers).cleaned;
+    }, [rawRouteNumbers, cityCode]);
 
     const resolvedFromMap = useMemo<RouteInfo | null>(() => {
         if (!isHydrated || !enabled || !routeName) return null;
@@ -48,8 +82,9 @@ export function useRouteInfo(routeName: string, enabled: boolean = true, cityCod
         return getCachedRouteInfoSync(routeName, cityCode);
     }, [isHydrated, enabled, routeName, routeMap, cityCode]);
 
-    // 2. Only fetch individual routeInfo if not already resolved from the city-wide route map
-    const shouldFetchSingle = enabled && Boolean(routeName) && !resolvedFromMap;
+    // 2. Wait while city-wide route catalog is actively loading to avoid duplicate `/api/routes?routeNo=...` calls.
+    //    Only fall back to single-route lookup once the full catalog request has settled without resolving `routeName`.
+    const shouldFetchSingle = enabled && Boolean(routeName) && !resolvedFromMap && !isCityRoutesLoading;
     const {
         data, error
     } = useSWR<RouteInfo | null>(
@@ -87,31 +122,12 @@ export function useRouteIds(routeName: string, enabled: boolean = true, cityCode
  * Shares the unified `cityRoutes:${cityCode}` SWR cache & L1/L2 persistent cache with `useCityRoutes`.
  */
 export function useBusRouteMap(enabled: boolean = true, cityCode: string = "32020"): Record<string, string[]> | null {
-    const isHydrated = useIsClient();
-    const fallback = useMemo(
-        () => (isHydrated && enabled ? getCachedCityRoutesSync(cityCode) ?? undefined : undefined),
-        [isHydrated, enabled, cityCode]
-    );
-    const key = enabled ? `cityRoutes:${cityCode}` : null;
-
-    const {data, error} = useSWR<CityRoutesPayload>(
-        key,
-        () => fetchCityRoutesData(cityCode),
-        {
-            ...CITY_ROUTES_SWR_OPTIONS,
-            fallbackData: fallback,
-        }
-    );
-
-    if (error && APP_CONFIG.IS_DEV) {
-        console.error("[useBusRouteMap] Error fetching route map", error);
-    }
-
+    const {data} = useCityRoutesQuery(cityCode, enabled);
     const routeNumbers = data?.route_numbers;
     return useMemo(() => {
-        if (!isHydrated || !routeNumbers) return null;
+        if (!routeNumbers) return null;
         return filterRouteNumbersMapByCity(cityCode, routeNumbers).cleaned;
-    }, [isHydrated, routeNumbers, cityCode]);
+    }, [routeNumbers, cityCode]);
 }
 
 /**
@@ -119,23 +135,7 @@ export function useBusRouteMap(enabled: boolean = true, cityCode: string = "3202
  * Shares the unified `cityRoutes:${cityCode}` SWR cache & L1/L2 persistent cache with `useBusRouteMap`.
  */
 export function useCityRoutes(cityCode: string = "32020", enabled: boolean = true) {
-    const isHydrated = useIsClient();
-    const fallback = useMemo(
-        () => (isHydrated && enabled ? getCachedCityRoutesSync(cityCode) ?? undefined : undefined),
-        [isHydrated, enabled, cityCode]
-    );
-    const key = enabled ? `cityRoutes:${cityCode}` : null;
-
-    const {data, error, isLoading, mutate} = useSWR<CityRoutesPayload>(
-        key,
-        () => fetchCityRoutesData(cityCode),
-        {
-            ...CITY_ROUTES_SWR_OPTIONS,
-            fallbackData: fallback,
-        }
-    );
-
-    const hydratedData = isHydrated ? data : undefined;
+    const {data: hydratedData, error, isLoading, mutate} = useCityRoutesQuery(cityCode, enabled);
 
     const {filteredRoutes, filteredMap} = useMemo(() => {
         const rawRoutes = (hydratedData?.routes || []) as RawCityRoute[];
@@ -149,7 +149,7 @@ export function useCityRoutes(cityCode: string = "32020", enabled: boolean = tru
     return {
         routes: filteredRoutes,
         routeMap: filteredMap,
-        isLoading: isLoading && !hydratedData,
+        isLoading,
         error,
         refresh: mutate,
     };

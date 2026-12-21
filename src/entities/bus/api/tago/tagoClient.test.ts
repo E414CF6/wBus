@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {API_PRIORITY} from "@shared/utils/concurrency";
-import {fetchAllPublicApiPages} from "./tagoClient";
+import {fetchAllPublicApiPages, publicApiBreakers} from "./tagoClient";
 
 describe("tagoClient pagination", () => {
     afterEach(() => {
@@ -54,5 +54,11 @@ describe("tagoClient pagination", () => {
 
         expect(requestedPages).toEqual(["1", "2", "3"]);
         expect(items.map((i) => i.routeid)).toEqual(["R1", "R2", "R3", "R4", "R5"]);
+    });
+
+    it("exposes independent circuit breakers for live, arrival, and metadata operations", () => {
+        expect(publicApiBreakers.live).not.toBe(publicApiBreakers.arrival);
+        expect(publicApiBreakers.live).not.toBe(publicApiBreakers.metadata);
+        expect(publicApiBreakers.arrival).not.toBe(publicApiBreakers.metadata);
     });
 });

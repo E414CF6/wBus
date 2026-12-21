@@ -17,7 +17,30 @@ export interface CityRoutesPayload {
 }
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const NEGATIVE_COOLDOWN_MS = 30_000;
 let legacyRouteStorageCleaned = false;
+
+const negativeCooldownMap = new Map<string, number>();
+
+const inflightCityRoutes = new Map<string, Promise<CityRoutesPayload>>();
+
+function isInNegativeCooldown(key: string): boolean {
+    const expiresAt = negativeCooldownMap.get(key);
+    if (expiresAt === undefined) return false;
+    if (Date.now() > expiresAt) {
+        negativeCooldownMap.delete(key);
+        return false;
+    }
+    return true;
+}
+
+function setNegativeCooldown(key: string, ttlMs = NEGATIVE_COOLDOWN_MS): void {
+    negativeCooldownMap.set(key, Date.now() + ttlMs);
+}
+
+function clearNegativeCooldown(key: string): void {
+    negativeCooldownMap.delete(key);
+}
 
 /**
  * One-time cleanup of legacy large localStorage caches now persisted in IndexedDB.
@@ -127,16 +150,25 @@ export function getCachedPolylineSync(routeKey: string, cityCode?: string): GeoP
 /**
  * Fetch and cache full city routes list & route_numbers map (with request coalescing + L2 IndexedDB persistence)
  */
-export async function fetchCityRoutesData(cityCode?: string): Promise<CityRoutesPayload> {
+export async function fetchCityRoutesData(cityCode?: string, options?: { forceRefresh?: boolean }): Promise<CityRoutesPayload> {
     const cCode = resolveCityCode(cityCode);
     cleanupLegacyRouteLocalStorage();
+
+    if (options?.forceRefresh) {
+        clearNegativeCooldown(`cityRoutes:${cCode}`);
+    }
 
     const cached = getCachedCityRoutesSync(cCode);
     if (cached && cached.routes && cached.routes.length > 0) {
         return cached;
     }
 
-    const result = await cityRoutesCache.getOrFetch(cCode, async () => {
+    const cooldownKey = `cityRoutes:${cCode}`;
+    if (isInNegativeCooldown(cooldownKey)) {
+        return {cityCode: cCode, route_numbers: {}, routes: [], count: 0};
+    }
+
+    const fetchPromise = cityRoutesCache.getOrFetch(cCode, async () => {
         const idbKey = `${STORAGE_KEYS.CITY_ROUTES_PREFIX}${cCode}`;
         const fromIdb = await idbGet<CityRoutesPayload>(idbKey);
         if (fromIdb && Array.isArray(fromIdb.routes) && fromIdb.routes.length > 0) {
@@ -158,13 +190,22 @@ export async function fetchCityRoutesData(cityCode?: string): Promise<CityRoutes
         };
         const {sanitized} = sanitizeCityRoutesPayload(cCode, rawPayload);
         if (sanitized.routes.length > 0) {
+            clearNegativeCooldown(cooldownKey);
             void idbSet(idbKey, sanitized, ONE_DAY_MS);
         }
         return sanitized;
+    }).finally(() => {
+        if (inflightCityRoutes.get(cCode) === fetchPromise) {
+            inflightCityRoutes.delete(cCode);
+        }
     });
+    inflightCityRoutes.set(cCode, fetchPromise);
+
+    const result = await fetchPromise;
 
     if (!result || result.routes.length === 0) {
         cityRoutesCache.delete(cCode);
+        setNegativeCooldown(cooldownKey);
     }
     return result;
 }
@@ -176,6 +217,11 @@ export async function getPolyline(routeKey: string, cityCode?: string): Promise<
     cleanupLegacyRouteLocalStorage();
 
     const cacheKey = `${cCode}:${routeKey}`;
+    const cooldownKey = `polyline:${cacheKey}`;
+    if (isInNegativeCooldown(cooldownKey)) {
+        return null;
+    }
+
     const result = await polylineCache.getOrFetch(cacheKey, async () => {
         const idbKey = `${STORAGE_KEYS.POLYLINE_PREFIX}${cacheKey}`;
         const fromIdb = await idbGet<GeoPolyline>(idbKey);
@@ -186,6 +232,7 @@ export async function getPolyline(routeKey: string, cityCode?: string): Promise<
         try {
             const poly = await fetchAPI<GeoPolyline>(`/api/polyline/${encodeURIComponent(routeKey)}?cityCode=${cCode}`);
             if (poly && !poly.is_fallback && Array.isArray(poly.stops) && poly.stops.length > 0) {
+                clearNegativeCooldown(cooldownKey);
                 void idbSet(idbKey, poly, ONE_DAY_MS);
             }
             return poly;
@@ -201,6 +248,9 @@ export async function getPolyline(routeKey: string, cityCode?: string): Promise<
     });
     if (!result || result.is_fallback) {
         polylineCache.delete(cacheKey);
+        if (!result) {
+            setNegativeCooldown(cooldownKey);
+        }
     }
     return result;
 }
@@ -219,8 +269,33 @@ export async function getRouteInfo(routeName: string, cityCode?: string): Promis
         }
     }
 
-    // 2. Coalesced fetch with routeInfoCache
+    // 1b. If the full city catalog fetch is already in flight, reuse it instead of firing a duplicate routeNo call
+    const pendingCity = inflightCityRoutes.get(cCode);
+    if (pendingCity) {
+        try {
+            const awaitedCity = await pendingCity;
+            const awaitedIds = filterRouteIdsByCity(cCode, awaitedCity?.route_numbers?.[routeName] || []);
+            if (awaitedIds.length > 0) {
+                return {routeName, vehicleRouteIds: awaitedIds};
+            }
+        } catch {
+            // Fall through to single-route lookup fallback
+        }
+    }
+
+    // 2. Coalesced fetch with routeInfoCache (also re-check sync cache in case full catalog just arrived)
+    const freshCity = getCachedCityRoutesSync(cCode);
+    const freshCityIds = filterRouteIdsByCity(cCode, freshCity?.route_numbers?.[routeName] || []);
+    if (freshCityIds.length > 0) {
+        return {routeName, vehicleRouteIds: freshCityIds};
+    }
+
     const cacheKey = `${cCode}:${routeName}`;
+    const cooldownKey = `routeInfo:${cacheKey}`;
+    if (isInNegativeCooldown(cooldownKey)) {
+        return null;
+    }
+
     const result = await routeInfoCache.getOrFetch(cacheKey, async () => {
         try {
             const json = await fetchAPI<{
@@ -230,6 +305,7 @@ export async function getRouteInfo(routeName: string, cityCode?: string): Promis
             if (ids && ids.length > 0) {
                 ids = filterRouteIdsByCity(cCode, ids);
                 if (ids.length > 0) {
+                    clearNegativeCooldown(cooldownKey);
                     return {routeName, vehicleRouteIds: ids};
                 }
             }
@@ -243,6 +319,7 @@ export async function getRouteInfo(routeName: string, cityCode?: string): Promis
     });
     if (!result) {
         routeInfoCache.delete(cacheKey);
+        setNegativeCooldown(cooldownKey);
     }
     return result;
 }
@@ -384,5 +461,6 @@ export function invalidateRouteCaches(): void {
     routeInfoCache.clear();
     polylineCache.clear();
     variationsCache.clear();
+    negativeCooldownMap.clear();
 }
 

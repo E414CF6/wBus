@@ -181,7 +181,9 @@ export async function GET(request: NextRequest) {
 
         const pollHint = allBuses.length > 0 ? {inService: true} : getClientPollHint(routeIds, cityCode);
         const cacheControlHeader = hasDegraded
-            ? "no-store"
+            ? (allBuses.length > 0
+                ? "public, max-age=1, s-maxage=3, stale-if-error=30"
+                : "no-store")
             : pollHint.inService === false
                 ? OUT_OF_SERVICE_CACHE_CONTROL_HEADER
                 : LIVE_BUS_CACHE_CONTROL_HEADER;

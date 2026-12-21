@@ -39,6 +39,7 @@ import {
     fetchAllPublicApiPages,
     fetchPublicApi,
     pendingInflightRequests,
+    publicApiBreakers,
     publicApiQueue,
 } from "./tagoClient";
 import {
@@ -77,6 +78,11 @@ export function getAdaptiveTtlSeconds(
 export function getPublicApiHealth() {
     return {
         circuit: circuitBreaker.getState(),
+        circuits: {
+            live: publicApiBreakers.live.getState(),
+            arrival: publicApiBreakers.arrival.getState(),
+            metadata: publicApiBreakers.metadata.getState(),
+        },
         keys: keyManager.getMetrics(),
         queue: publicApiQueue.getMetrics(),
         inflightRequests: pendingInflightRequests.size,

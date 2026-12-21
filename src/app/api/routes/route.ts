@@ -56,10 +56,6 @@ export async function GET(request: NextRequest) {
 
     try {
         const result = await getCachedCityRoutes(cityCode, routeNo);
-        if (!result.data || result.data.length === 0) {
-            invalidateCacheByPrefix([`routes:${cityCode}`, `routes-map:${cityCode}`]);
-        }
-
         const routes = filterRoutesByCity(cityCode, result.data || []);
         const routeNumbersMap = getOrBuildRouteNumbersMap(routes);
 

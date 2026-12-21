@@ -15,8 +15,8 @@ import type {
 
 const WIKI_NICKNAME_KEY = "wbus_wiki_nickname_v1";
 
-async function fetchJson<T>(url: string): Promise<T> {
-    const res = await fetch(url, {cache: "no-store"});
+async function fetchJson<T>(url: string, cacheMode: RequestCache = "no-store"): Promise<T> {
+    const res = await fetch(url, {cache: cacheMode});
     if (!res.ok) {
         const body = await res.json().catch(() => null);
         const msg = body?.error || UI_TEXT.WIKI.HOOKS.REQUEST_FAILED(res.status);
@@ -27,6 +27,8 @@ async function fetchJson<T>(url: string): Promise<T> {
     }
     return (await res.json()) as T;
 }
+
+const fetchPinsJson = <T,>(url: string) => fetchJson<T>(url, "default");
 
 export function useWikiIndex(options?: {
     pinsOnly?: boolean;
@@ -53,7 +55,8 @@ export function useWikiIndex(options?: {
     const enabled = options?.enabled ?? true;
     const key = enabled ? (qs ? `/api/wiki?${qs}` : "/api/wiki") : null;
 
-    return useSWR<WikiIndexData>(key, fetchJson, {
+    const fetcher = options?.pinsOnly ? fetchPinsJson : fetchJson;
+    return useSWR<WikiIndexData>(key, fetcher, {
         fallbackData: options?.fallbackData,
         revalidateOnFocus: false,
         dedupingInterval: 10_000,

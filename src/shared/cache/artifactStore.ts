@@ -84,6 +84,19 @@ async function readJsonFromTmp(
     }
 }
 
+async function writeFileAtomic(targetPath: string, serialized: string): Promise<void> {
+    const dir = path.dirname(targetPath);
+    await fsp.mkdir(dir, {recursive: true});
+    const tempPath = `${targetPath}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
+    try {
+        await fsp.writeFile(/*turbopackIgnore: true*/ tempPath, serialized, "utf-8");
+        await fsp.rename(/*turbopackIgnore: true*/ tempPath, targetPath);
+    } catch (err) {
+        await fsp.unlink(/*turbopackIgnore: true*/ tempPath).catch(() => undefined);
+        throw err;
+    }
+}
+
 async function readJsonFileAsync<T>(filePath: string): Promise<T | null> {
     try {
         const content = await fsp.readFile(/*turbopackIgnore: true*/ filePath, "utf-8");
@@ -121,10 +134,8 @@ async function executeGetJson<T>(
             if (res && res.statusCode === 200 && res.stream) {
                 const text = await new Response(res.stream).text();
                 const parsed = JSON.parse(text) as T;
-                // Warm /tmp and refresh mtime asynchronously for subsequent requests on the same container
-                void fsp.mkdir(path.dirname(tmpPath), {recursive: true})
-                    .then(() => fsp.writeFile(/*turbopackIgnore: true*/ tmpPath, text, "utf-8"))
-                    .catch(() => undefined);
+                // Warm /tmp atomically and refresh mtime asynchronously for subsequent requests on the same container
+                void writeFileAtomic(tmpPath, text).catch(() => undefined);
                 return {data: parsed, source: "blob"};
             }
         } catch {
@@ -205,11 +216,8 @@ export const artifactStore = {
         const serialized = usePretty ? JSON.stringify(value, null, 2) : JSON.stringify(value);
         const [tmpPath, publicPath] = resolveFsCandidates(cleanKey);
 
-        // 1. Write /tmp container cache asynchronously
-        const tmpWritePromise = fsp
-            .mkdir(path.dirname(tmpPath), {recursive: true})
-            .then(() => fsp.writeFile(/*turbopackIgnore: true*/ tmpPath, serialized, "utf-8"))
-            .catch(() => undefined);
+        // 1. Write /tmp container cache atomically & asynchronously
+        const tmpWritePromise = writeFileAtomic(tmpPath, serialized).catch(() => undefined);
 
         // 2. Persist to Vercel Blob if configured
         let blobPromise: Promise<void> = Promise.resolve();
@@ -235,10 +243,7 @@ export const artifactStore = {
         // 3. Persist to local public/ directory only when running locally (non-serverless)
         const publicWritePromise =
             !options?.skipPublicWrite && !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME
-                ? fsp
-                    .mkdir(path.dirname(publicPath), {recursive: true})
-                    .then(() => fsp.writeFile(/*turbopackIgnore: true*/ publicPath, serialized, "utf-8"))
-                    .catch(() => undefined)
+                ? writeFileAtomic(publicPath, serialized).catch(() => undefined)
                 : Promise.resolve();
 
         await Promise.all([tmpWritePromise, blobPromise, publicWritePromise]);

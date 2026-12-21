@@ -34,7 +34,7 @@ export interface PolylineData {
 }
 
 const processedCache = new CacheManager<PolylineData>({
-    maxSize: 150,
+    maxSize: 40,
     ttlMs: 24 * 60 * 60 * 1000,
 });
 

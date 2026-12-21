@@ -16,6 +16,23 @@ const DEFAULT_PARAMS = {
 
 export const circuitBreaker = new SharedCircuitBreaker("PublicAPI", 5, CIRCUIT_COOLDOWN_MS);
 
+// Per-operation-group circuit breakers isolate arrival/metadata degradation from live bus tracking.
+export const publicApiBreakers = {
+    live: circuitBreaker,
+    arrival: new SharedCircuitBreaker("PublicAPI:Arrival", 5, CIRCUIT_COOLDOWN_MS),
+    metadata: new SharedCircuitBreaker("PublicAPI:Metadata", 5, CIRCUIT_COOLDOWN_MS),
+} as const;
+
+function resolveBreakerForPath(apiPath: string): SharedCircuitBreaker {
+    if (apiPath.includes("ArvlInfoInqireService")) {
+        return publicApiBreakers.arrival;
+    }
+    if (apiPath.includes("BusLcInfoInqireService")) {
+        return publicApiBreakers.live;
+    }
+    return publicApiBreakers.metadata;
+}
+
 export const publicApiQueue = new TaskQueue({
     concurrency: 3,
     staggerMs: 30,
@@ -115,7 +132,8 @@ function delay(attempt: number): Promise<void> {
 }
 
 async function rawFetchPublicApi<T>(path: string, params: Record<string, string>): Promise<T> {
-    if (!circuitBreaker.canRequest()) {
+    const activeBreaker = resolveBreakerForPath(path);
+    if (!activeBreaker.canRequest()) {
         throw new PublicApiError("[PublicAPI] Circuit Breaker is OPEN due to upstream failure.", 503, path);
     }
 
@@ -183,7 +201,7 @@ async function rawFetchPublicApi<T>(path: string, params: Record<string, string>
                     );
                 }
 
-                circuitBreaker.recordSuccess();
+                activeBreaker.recordSuccess();
                 return data;
             }
 
@@ -197,7 +215,7 @@ async function rawFetchPublicApi<T>(path: string, params: Record<string, string>
         } catch (err) {
             lastError = err;
             if (attempt === MAX_RETRY_ATTEMPTS) {
-                circuitBreaker.recordFailure();
+                activeBreaker.recordFailure();
                 if (err instanceof PublicApiError) throw err;
                 const message = err instanceof Error ? err.message : String(err);
                 throw new PublicApiError(`[PublicAPI] Network/Timeout error: ${message}`, 502, safeUrl);
@@ -207,7 +225,7 @@ async function rawFetchPublicApi<T>(path: string, params: Record<string, string>
         await delay(attempt);
     }
 
-    circuitBreaker.recordFailure();
+    activeBreaker.recordFailure();
     throw lastError instanceof Error ? lastError : new PublicApiError("[PublicAPI] Retry failed", 500, path);
 }
 

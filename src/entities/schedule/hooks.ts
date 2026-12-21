@@ -1,7 +1,7 @@
 "use client";
 
-import useSWR, {useSWRConfig} from "swr";
-import {useCallback, useEffect, useState} from "react";
+import useSWR from "swr";
+import {useCallback, useEffect, useMemo, useState} from "react";
 
 import type {BusCacheData, CacheMetadata, ScheduleApiResponse} from "./types";
 import {idbGet, idbSet} from "@shared/cache/browser";
@@ -89,36 +89,25 @@ export function useSchedule(enabled: boolean = true, options?: UseScheduleOption
         message: string;
     } | null>(null);
 
-    const {cache} = useSWRConfig();
     const routeNo = options?.routeNo?.trim() || undefined;
-    const view = options?.view ?? "full";
-    const isFullQuery = !routeNo && view === "full";
 
-    const fullCachedSnapshot = !isFullQuery
-        ? (cache.get("scheduleData")?.data as CachedScheduleSnapshot | undefined)
-        : undefined;
-    const hasFullCached = Boolean(fullCachedSnapshot?.data?.routes?.length);
-
-    const swrKey = !enabled || hasFullCached
-        ? null
-        : isFullQuery
-            ? "scheduleData"
-            : `/api/schedule?${new URLSearchParams({
-                ...(routeNo ? {routeNo} : {}),
-                ...(view !== "full" ? {view} : {}),
-            }).toString()}`;
-
-    const {data, error, isLoading, mutate} = useSWR(
-        swrKey,
-        (key) => (key === "scheduleData" ? fetchScheduleApi("/api/schedule", true) : fetchScheduleApi(key, false)),
+    // Unify SWR key onto the shared full-schedule snapshot so header (`routeNo`) and
+    // drawer/modal (`full`) callers coalesce into one reactive request and share IDB persistence.
+    const {data: effectiveSnapshot, error, isLoading, mutate} = useSWR<CachedScheduleSnapshot>(
+        enabled ? "scheduleData" : null,
+        () => fetchScheduleApi("/api/schedule", true),
         SCHEDULE_SWR_OPTIONS
     );
 
-    const effectiveSnapshot = hasFullCached ? fullCachedSnapshot : data;
+    const routes = useMemo(() => {
+        const all = effectiveSnapshot?.data?.routes ?? [];
+        if (!routeNo) return all;
+        return all.filter((r) => r.routeNo === routeNo);
+    }, [effectiveSnapshot?.data?.routes, routeNo]);
 
     useEffect(() => {
         let cancelled = false;
-        if (enabled && isFullQuery && !data) {
+        if (enabled && !effectiveSnapshot) {
             void getIdbScheduleFallback().then((local) => {
                 if (!cancelled && local) {
                     void mutate(local, false);
@@ -128,7 +117,7 @@ export function useSchedule(enabled: boolean = true, options?: UseScheduleOption
         return () => {
             cancelled = true;
         };
-    }, [enabled, isFullQuery, data, mutate]);
+    }, [enabled, effectiveSnapshot, mutate]);
 
     const refresh = useCallback(async (force = true) => {
         setIsRefreshing(true);
@@ -171,7 +160,7 @@ export function useSchedule(enabled: boolean = true, options?: UseScheduleOption
 
     return {
         data: effectiveSnapshot?.data ?? null,
-        routes: effectiveSnapshot?.data?.routes ?? [],
+        routes,
         meta: effectiveSnapshot?.meta ?? null,
         isLoading: isLoading && !effectiveSnapshot?.data,
         error: error ? (error instanceof Error ? error.message : UI_TEXT.API.SCHEDULE.LOAD_ERROR) : null,

@@ -10,6 +10,8 @@ const {mockBlobGet, mockBlobHead, mockBlobPut, mockFsp} = vi.hoisted(() => ({
         readFile: vi.fn(),
         mkdir: vi.fn(),
         writeFile: vi.fn(),
+        rename: vi.fn(),
+        unlink: vi.fn(),
     },
 }));
 
@@ -36,6 +38,8 @@ describe("artifactStore durability and /tmp freshness", () => {
         mockFsp.readFile.mockResolvedValue(JSON.stringify({version: "stale-tmp"}));
         mockFsp.mkdir.mockResolvedValue(undefined);
         mockFsp.writeFile.mockResolvedValue(undefined);
+        mockFsp.rename.mockResolvedValue(undefined);
+        mockFsp.unlink.mockResolvedValue(undefined);
 
         const stream = new ReadableStream({
             start(controller) {
@@ -48,8 +52,11 @@ describe("artifactStore durability and /tmp freshness", () => {
         const res = await artifactStore.getJson<{ version: string }>("schedule.json", {tmpMaxAgeMs: 60_000});
         expect(res).toEqual({data: {version: "fresh-blob"}, source: "blob"});
         expect(mockBlobGet).toHaveBeenCalledWith("schedule.json", {access: "private"});
-        await Promise.resolve();
+        await new Promise((r) => setTimeout(r, 0));
         expect(mockFsp.writeFile).toHaveBeenCalled();
+        const writtenTempPath = String(mockFsp.writeFile.mock.calls[0]?.[0] ?? "");
+        expect(writtenTempPath).toMatch(/\.tmp$/);
+        expect(mockFsp.rename).toHaveBeenCalledWith(writtenTempPath, expect.stringMatching(/schedule\.json$/));
     });
 
     it("falls back to expired /tmp when Vercel Blob throws a transient error", async () => {
@@ -68,6 +75,8 @@ describe("artifactStore durability and /tmp freshness", () => {
         mockFsp.readFile.mockRejectedValue(new Error("ENOENT"));
         mockFsp.mkdir.mockResolvedValue(undefined);
         mockFsp.writeFile.mockResolvedValue(undefined);
+        mockFsp.rename.mockResolvedValue(undefined);
+        mockFsp.unlink.mockResolvedValue(undefined);
 
         mockBlobGet.mockImplementation(async () => {
             await new Promise((r) => setTimeout(r, 10));
@@ -106,6 +115,8 @@ describe("artifactStore durability and /tmp freshness", () => {
         vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-blob-token");
         mockFsp.mkdir.mockResolvedValue(undefined);
         mockFsp.writeFile.mockResolvedValue(undefined);
+        mockFsp.rename.mockResolvedValue(undefined);
+        mockFsp.unlink.mockResolvedValue(undefined);
         mockBlobPut.mockRejectedValueOnce(new Error("Blob outage"));
 
         await expect(

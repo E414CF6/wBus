@@ -2,8 +2,12 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {distributedCache, resetDistributedCacheClientForTest} from "./distributedCache";
 import {
     getCachedOrFetch,
+    getL1CacheMetrics,
     invalidateCacheByPrefix,
     invalidateCacheByPrefixAsync,
+    peekCached,
+    resetCacheStatsForTest,
+    setCached,
     warmL1BatchFromDistributedCache,
 } from "./client";
 
@@ -184,5 +188,26 @@ describe("distributedCache & L1/L2 integration", () => {
         mgetSpy.mockRestore();
         singleGetSpy.mockRestore();
         setSpy.mockRestore();
+    });
+
+    it("isolates live cache pool bursts from static route/polyline entries and tracks hit/miss counters", async () => {
+        resetCacheStatsForTest();
+        setCached("polyline:32020:TEST_STATIC", {ok: true});
+        for (let i = 0; i < 1600; i++) {
+            setCached(`arrival:32020:STOP_${i}`, []);
+        }
+
+        expect(peekCached("polyline:32020:TEST_STATIC")).not.toBeNull();
+        const metrics = getL1CacheMetrics();
+        expect(metrics.pools.live.keys).toBeLessThanOrEqual(metrics.pools.live.maxKeys);
+        expect(metrics.pools.static.keys).toBeGreaterThanOrEqual(1);
+
+        const fetcher = vi.fn().mockResolvedValue(["30"]);
+        await getCachedOrFetch("dist-test:counter", fetcher, {ttlSeconds: 60});
+        await getCachedOrFetch("dist-test:counter", fetcher, {ttlSeconds: 60});
+        expect(getL1CacheMetrics().counters.originFetches).toBe(1);
+        expect(getL1CacheMetrics().counters.l1Hits).toBe(1);
+
+        invalidateCacheByPrefix(["polyline:32020:TEST_STATIC", "arrival:32020:STOP_"]);
     });
 });

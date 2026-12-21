@@ -691,69 +691,77 @@ describe("wikiStore Postgres + Delta integration", () => {
     });
 
     it("stores map pin coordinates and filters geolocated wiki pins via pinsOnly", async () => {
-        await createWikiPage({
-            slug: "연세대학교 미래캠퍼스",
-            title: "연세대학교 미래캠퍼스",
-            subtitle: "셔틀·버스 안내",
-            pinColor: "navy",
-            lat: 37.2779,
-            lng: 127.9026,
-            tags: ["연세대"],
-            markdownBody: "안내 위키\n\n```routes\n32020 | 30 | 30번\n```",
-            summary: "생성",
-            editor: {nickname: "wBus", editorId: "wbus-system"},
-        });
+        vi.useFakeTimers({toFake: ["Date"]});
+        try {
+            vi.setSystemTime(new Date("2026-03-01T00:00:00.000Z"));
+            const pinnedDoc = await createWikiPage({
+                slug: "단계동-정류장-핀",
+                title: "단계동 정류장 핀",
+                subtitle: "터미널 사거리 탑승 안내",
+                pinColor: "teal",
+                lat: 37.3456,
+                lng: 127.9311,
+                tags: ["단계동"],
+                markdownBody: "단계동 정류장 설명",
+                summary: "핀 추가",
+                editor: {nickname: "핀작성자", editorId: "ed-pin-1"},
+            });
+            expect(pinnedDoc.lat).toBe(37.3456);
+            expect(pinnedDoc.lng).toBe(127.9311);
 
-        const pinnedDoc = await createWikiPage({
-            slug: "단계동-정류장-핀",
-            title: "단계동 정류장 핀",
-            subtitle: "터미널 사거리 탑승 안내",
-            pinColor: "teal",
-            lat: 37.3456,
-            lng: 127.9311,
-            tags: ["단계동"],
-            markdownBody: "단계동 정류장 설명",
-            summary: "핀 추가",
-            editor: {nickname: "핀작성자", editorId: "ed-pin-1"},
-        });
-        expect(pinnedDoc.lat).toBe(37.3456);
-        expect(pinnedDoc.lng).toBe(127.9311);
+            vi.setSystemTime(new Date("2026-03-01T00:00:01.000Z"));
+            await createWikiPage({
+                slug: "연세대학교 미래캠퍼스",
+                title: "연세대학교 미래캠퍼스",
+                subtitle: "셔틀·버스 안내",
+                pinColor: "navy",
+                lat: 37.2779,
+                lng: 127.9026,
+                tags: ["연세대"],
+                markdownBody: "안내 위키\n\n```routes\n32020 | 30 | 30번\n```",
+                summary: "생성",
+                editor: {nickname: "wBus", editorId: "wbus-system"},
+            });
 
-        await createWikiPage({
-            slug: "좌표없는-가이드",
-            title: "좌표없는 가이드",
-            subtitle: "일반 안내",
-            pinColor: "navy",
-            tags: [],
-            markdownBody: "일반 팁",
-            summary: "생성",
-            editor: {nickname: "작성자", editorId: "ed-pin-2"},
-        });
+            vi.setSystemTime(new Date("2026-03-01T00:00:02.000Z"));
+            await createWikiPage({
+                slug: "좌표없는-가이드",
+                title: "좌표없는 가이드",
+                subtitle: "일반 안내",
+                pinColor: "navy",
+                tags: [],
+                markdownBody: "일반 팁",
+                summary: "생성",
+                editor: {nickname: "작성자", editorId: "ed-pin-2"},
+            });
 
-        const pinsList = await listWikiPages({pinsOnly: true});
-        const slugs = pinsList.pages.map((p) => p.slug);
-        expect(slugs).toEqual(["연세대학교 미래캠퍼스", "단계동 정류장 핀"]);
-        expect(slugs).not.toContain("좌표없는 가이드");
-        expect(pinsList.pages[0].linkedRouteCount).toBe(1);
-        expect(pinsList.recentChanges).toEqual([]);
+            const pinsList = await listWikiPages({pinsOnly: true});
+            const slugs = pinsList.pages.map((p) => p.slug);
+            expect(slugs).toEqual(["연세대학교 미래캠퍼스", "단계동 정류장 핀"]);
+            expect(slugs).not.toContain("좌표없는 가이드");
+            expect(pinsList.pages[0].linkedRouteCount).toBe(1);
+            expect(pinsList.recentChanges).toEqual([]);
 
-        // Cached pinsOnly(limit=100) serves from Redis index and invalidates on edits
-        const cachedPins = await listWikiPages({pinsOnly: true, limit: 100});
-        expect(cachedPins.pages).toHaveLength(2);
-        expect(memCache.has("wiki:index:pins:v1")).toBe(true);
+            // Cached pinsOnly(limit=100) serves from Redis index and invalidates on edits
+            const cachedPins = await listWikiPages({pinsOnly: true, limit: 100});
+            expect(cachedPins.pages).toHaveLength(2);
+            expect(memCache.has("wiki:index:pins:v1")).toBe(true);
 
-        await updateWikiPinMeta({
-            slug: "단계동 정류장 핀",
-            baseVersion: 1,
-            pinColor: "amber",
-            editor: {nickname: "핀편집", editorId: "ed-pin-2"},
-        });
-        expect(memCache.has("wiki:index:pins:v1")).toBe(false);
+            await updateWikiPinMeta({
+                slug: "단계동 정류장 핀",
+                baseVersion: 1,
+                pinColor: "amber",
+                editor: {nickname: "핀편집", editorId: "ed-pin-2"},
+            });
+            expect(memCache.has("wiki:index:pins:v1")).toBe(false);
 
-        const refreshedPins = await listWikiPages({pinsOnly: true, limit: 100});
-        expect(refreshedPins.pages.find((p) => p.slug === "단계동 정류장 핀")?.pinColor).toBe("amber");
+            const refreshedPins = await listWikiPages({pinsOnly: true, limit: 100});
+            expect(refreshedPins.pages.find((p) => p.slug === "단계동 정류장 핀")?.pinColor).toBe("amber");
 
-        const yonsei = await getWikiPage("연세대학교 미래캠퍼스");
-        expect(yonsei?.lastEditor.nickname).toBe("wBus");
+            const yonsei = await getWikiPage("연세대학교 미래캠퍼스");
+            expect(yonsei?.lastEditor.nickname).toBe("wBus");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
