@@ -150,7 +150,9 @@ export function getCachedPolylineSync(routeKey: string, cityCode?: string): GeoP
 /**
  * Fetch and cache full city routes list & route_numbers map (with request coalescing + L2 IndexedDB persistence)
  */
-export async function fetchCityRoutesData(cityCode?: string, options?: { forceRefresh?: boolean }): Promise<CityRoutesPayload> {
+export async function fetchCityRoutesData(cityCode?: string, options?: {
+    forceRefresh?: boolean
+}): Promise<CityRoutesPayload> {
     const cCode = resolveCityCode(cityCode);
     cleanupLegacyRouteLocalStorage();
 

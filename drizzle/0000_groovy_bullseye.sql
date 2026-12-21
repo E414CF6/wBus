@@ -1,4 +1,5 @@
-CREATE EXTENSION IF NOT EXISTS pg_trgm;--> statement-breakpoint
+CREATE
+EXTENSION IF NOT EXISTS pg_trgm;--> statement-breakpoint
 CREATE TABLE "wiki_discussion_comments"
 (
     "id"              bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_discussion_comments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -27,21 +28,21 @@ CREATE TABLE "wiki_discussion_threads"
 --> statement-breakpoint
 CREATE TABLE "wiki_pages"
 (
-    "slug"                 text PRIMARY KEY                             NOT NULL,
-    "subtitle"             text                     DEFAULT ''          NOT NULL,
-    "pin_color"            text                     DEFAULT 'navy'      NOT NULL,
+    "slug"                 text PRIMARY KEY                        NOT NULL,
+    "subtitle"             text                     DEFAULT ''     NOT NULL,
+    "pin_color"            text                     DEFAULT 'navy' NOT NULL,
     "lat"                  double precision,
     "lng"                  double precision,
     "tags"                 jsonb                    DEFAULT '[]'::jsonb NOT NULL,
-    "tags_text"            text                     DEFAULT ''          NOT NULL,
-    "version"              integer                  DEFAULT 1           NOT NULL,
-    "is_protected"         boolean                  DEFAULT false       NOT NULL,
-    "pinned"               boolean                  DEFAULT false       NOT NULL,
-    "last_editor_nickname" text                                         NOT NULL,
-    "last_editor_id"       text                                         NOT NULL,
-    "markdown_body"        text                     DEFAULT ''          NOT NULL,
-    "created_at"           timestamp with time zone DEFAULT now()       NOT NULL,
-    "updated_at"           timestamp with time zone DEFAULT now()       NOT NULL
+    "tags_text"            text                     DEFAULT ''     NOT NULL,
+    "version"              integer                  DEFAULT 1      NOT NULL,
+    "is_protected"         boolean                  DEFAULT false  NOT NULL,
+    "pinned"               boolean                  DEFAULT false  NOT NULL,
+    "last_editor_nickname" text                                    NOT NULL,
+    "last_editor_id"       text                                    NOT NULL,
+    "markdown_body"        text                     DEFAULT ''     NOT NULL,
+    "created_at"           timestamp with time zone DEFAULT now()  NOT NULL,
+    "updated_at"           timestamp with time zone DEFAULT now()  NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "wiki_revisions"

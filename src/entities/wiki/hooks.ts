@@ -28,7 +28,7 @@ async function fetchJson<T>(url: string, cacheMode: RequestCache = "no-store"): 
     return (await res.json()) as T;
 }
 
-const fetchPinsJson = <T,>(url: string) => fetchJson<T>(url, "default");
+const fetchPinsJson = <T, >(url: string) => fetchJson<T>(url, "default");
 
 export function useWikiIndex(options?: {
     pinsOnly?: boolean;
